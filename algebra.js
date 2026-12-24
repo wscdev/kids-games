@@ -44,9 +44,9 @@ const AG = {
   },
   6(lv) {
     const N = pick(['Sam', 'Lia', 'Ben', 'Zoe', 'Max', 'Ava', 'Leo', 'Tom', 'Ana', 'Eli', 'Noa', 'Kai']), th = pick(['cars', 'stickers', 'marbles', 'shells', 'cards', 'coins', 'blocks', 'pencils']), k = RI(0, 2);
-    if (k === 0) { const t = RI(6, [10, 15, 20][lv - 1]), a = RI(2, t - 2); return { story: `${N} has {x} ${th}. ${N} gets ${a} more. Now ${N} has ${t}.`, eq: `x + ${a} = ${t}`, parts: ['x = []'], ans: t - a }; }
-    if (k === 1) { const left = RI(3, [7, 10, 14][lv - 1]), a = RI(2, 6); return { story: `${N} had {x} ${th}. ${N} gave away ${a}. ${N} has ${left} left.`, eq: `x − ${a} = ${left}`, parts: ['x = []'], ans: left + a }; }
-    const kk = pick([2, 3, 5]), j = RI(2, lv < 3 ? 4 : 5); return { story: `A bag holds {x} ${th}. ${kk} bags hold ${kk * j} ${th}.`, eq: `${kk}x = ${kk * j}`, parts: ['x = []'], ans: j };
+    if (k === 0) { const t = RI(6, [10, 15, 20][lv - 1]), a = RI(2, t - 2); return { story: `${N} has {x} ${th}. ${N} gets ${a} more. Now ${N} has ${t}.`, eq: `x + ${a} = ${t}`, parts: ['x = []'], ans: t - a, kind: 'add' }; }
+    if (k === 1) { const left = RI(3, [7, 10, 14][lv - 1]), a = RI(2, 6); return { story: `${N} had {x} ${th}. ${N} gave away ${a}. ${N} has ${left} left.`, eq: `x − ${a} = ${left}`, parts: ['x = []'], ans: left + a, kind: 'sub' }; }
+    const kk = pick([2, 3, 5]), j = RI(2, lv < 3 ? 4 : 5); return { story: `A bag holds {x} ${th}. ${kk} bags hold ${kk * j} ${th}.`, eq: `${kk}x = ${kk * j}`, parts: ['x = []'], ans: j, kind: 'mul' };
   }
 };
 function drawProblems(idea, lv, count, scaffold) { const out = [], seen = new Set(); let guard = 0; while (out.length < count && guard++ < 500) { const p = AG[idea](lv, scaffold); const k = (p.story || '') + p.parts[0]; if (seen.has(k)) continue; seen.add(k); out.push(p); } return out; }
@@ -142,40 +142,52 @@ const IDEAS = [
       { t: 'Mia had 7 marbles. Check: 7 + 5 = 12. Yes! <b>Name it, write it, solve it, check it.</b>', s: s => { SC.dots(s, 150, 180, 7, { pop: true, fill: '#f59f00' }); SC.txt(s, 440, 196, '+'); SC.dots(s, 480, 180, 5, { fill: '#339af0' }); } }]
   }
 ];
-// ---------- "Your go" puzzles: p = prompt, h = hint, a = answers, x = explanation
+// ---------- "Your go" puzzles, generated fresh every time: p = prompt, h = hint, a = answers, x = explanation
 const E = (...parts) => ({ eq: parts });
-const TRIES = [
-  [{ p: E('[] + 2 = 6'), h: 'Start at 2. How many more do you need to get to 6? Use your fingers.', a: [4], x: 'The box hides 4, because 4 + 2 = 6.' },
-  { p: { dots: [2, 5] }, h: 'Cover up 2 of the 5 dots with your finger. How many can you still see?', a: [3], x: 'The box hides 3. Take 2 dots away from 5 and 3 are left.' },
-  { p: E('[] + 5 = 8'), h: 'Count on from 5 until you reach 8.', a: [3], x: 'The box hides 3. Count on from 5: 6, 7, 8. That is 3 more.' },
-  { p: E('4 + [] = 10'), h: 'The box can come second. It is still a mystery number. Count on from 4.', a: [6], x: 'The box hides 6, because 4 + 6 = 10.' },
-  { p: E('[] + 1 = 10'), h: 'Which number comes just before 10?', a: [9], x: 'The box hides 9, because 9 + 1 = 10.' }],
-  [{ p: { scale: [[B_('?'), W_(2)], [W_(6)]], eq: ['[?] = []'] }, h: 'Take 2 from both sides. What is left on the right?', a: [4], x: 'The box weighs 4. Take 2 from both sides and the right side has 4 left.' },
-  { p: { scale: [[B_('?'), W_(5)], [W_(9)]], eq: ['[?] = []'] }, h: 'What must you take from both sides, so that the box is alone?', a: [4], x: 'The box weighs 4. Take 5 from both sides. 9 take away 5 is 4.' },
-  { p: { scale: [[B_('?'), B_('?')], [W_(10)]], eq: ['[?] = []'] }, h: 'Both boxes weigh the same. Two of what make 10?', a: [5], x: 'Each box weighs 5, because 5 + 5 = 10.' },
-  { p: E('[] + 4 = 11'), h: 'Picture it on a balance. What would you take from both sides?', a: [7], x: 'The box hides 7. Take 4 from both sides. 11 take away 4 is 7.' },
-  { p: E('5 + [] = 5 + 8'), h: 'Look closely before you add anything. What is the same on both sides?', a: [8], x: 'The box hides 8. Both sides have a 5, so the rest must match too. No adding needed!' }],
-  [{ p: E('n + 2 = 9', 'n = []'), h: '{n} is just a box with a different name. Count on from 2.', a: [7], x: '{n} = 7, because 7 + 2 = 9.' },
-  { p: E('a + 4 = 10', 'a = []'), h: 'What do you add to 4 to make 10?', a: [6], x: '{a} = 6, because 6 + 4 = 10.' },
-  { p: E('x + 3 = 8', 'x = []'), h: 'Cover the {x} with your finger. Which number is hiding under it?', a: [5], x: '{x} = 5, because 5 + 3 = 8.' },
-  { p: E('6 + y = 11', 'y = []'), h: 'The letter can come second. Count on from 6.', a: [5], x: '{y} = 5, because 6 + 5 = 11.' },
-  { p: E('x + x = 10', 'x = []'), h: 'Both {x}s are the same number. Which number plus itself makes 10?', a: [5], x: '{x} = 5, because 5 + 5 = 10.' }],
-  [{ p: E('x + 3 = 10', 'x = []'), h: 'What undoes + 3? Do it to both sides.', a: [7], x: '{x} = 7. Take 3 from both sides: 10 − 3 = 7.' },
-  { p: E('x − 4 = 9', 'x = []'), h: 'Someone took 4 away. What would put it back? Do it to both sides.', a: [13], x: '{x} = 13. Add 4 to both sides: 9 + 4 = 13. Check: 13 − 4 = 9.' },
-  { p: E('x + 6 = 14', 'x = []'), h: 'Take the same number from both sides, so that {x} is all alone.', a: [8], x: '{x} = 8. Take 6 from both sides: 14 − 6 = 8.' },
-  { p: E('x − 2 = 8', 'x = []'), h: 'Will {x} be bigger than 8 or smaller than 8? Think about what was taken away.', a: [10], x: '{x} = 10. Add 2 to both sides: 8 + 2 = 10.' },
-  { p: E('n + 10 = 25', 'n = []'), h: 'What has to go, so that {n} is alone?', a: [15], x: '{n} = 15. Take 10 from both sides: 25 − 10 = 15.' }],
-  [{ p: E('[x:o] + [x:o] = 8', 'x = []'), h: 'Same colour, same number. Two of what make 8?', a: [4], x: '{x} = 4, because 4 + 4 = 8.' },
-  { p: E('2 × x = 6', 'x = []'), h: 'Count up in 2s until you get to 6. How many jumps did you make?', a: [3], x: '{x} = 3. Count up in 2s: 2, 4, 6. That is 3 jumps.' },
-  { p: E('3x = 9', 'x = []'), h: '3{x} means 3 times {x}. Count up in 3s.', a: [3], x: '{x} = 3. Count up in 3s: 3, 6, 9. That is 3 jumps.' },
-  { p: E('[a:r] + [b:b] = 5', '[] + [] = 5'), h: 'Different colours can hide different numbers. So there is more than one right answer!', a: v => v.length === 2 && v[0] + v[1] === 5, x: 'Lots of answers work: 1 and 4, 2 and 3, 3 and 2, 4 and 1. Any pair that makes 5 is right.' },
-  { p: E('5x = 15', 'x = []'), h: 'Count up in 5s on your fingers. Each finger is one jump.', a: [3], x: '{x} = 3. Count up in 5s: 5, 10, 15. That is 3 fingers.' }],
-  [{ p: { story: 'Tom has {x} books. He gets 3 more. Now he has 8.', eq: ['x = []'] }, h: '"Gets more" means add. So it starts {x} + ...', a: [5], x: '{x} + 3 = 8, so {x} = 5. Tom had 5 books.' },
-  { p: { story: 'Ana had {x} balloons. 2 popped. She has 6 left.', eq: ['x = []'] }, h: '"Popped" means they are gone. Which sign will you use?', a: [8], x: '{x} − 2 = 6, so {x} = 8. Ana had 8 balloons.' },
-  { p: { story: 'Eli is {x} years old. Next year he will be 8.', eq: ['x = []'] }, h: 'How much older will Eli be next year?', a: [7], x: '{x} + 1 = 8, so {x} = 7. Eli is 7.' },
-  { p: { story: 'A bag holds {x} apples. 3 bags hold 12 apples.', eq: ['x = []'] }, h: '3 bags is 3 lots of {x}. How do we write 3 lots of {x}?', a: [4], x: '3{x} = 12, so {x} = 4. Count up in 3s: 3, 6, 9, 12. That is 4 jumps.' },
-  { p: { story: '2 boxes hold {x} crayons each. There are 10 crayons in all.', eq: ['x = []'] }, h: 'Draw the 2 boxes if it helps. Each one holds {x}.', a: [5], x: '2{x} = 10, so {x} = 5. Each box holds 5 crayons.' }]
-];
+function makeTries(i) {
+  const T = [], used = new Set();
+  const gens = [
+    () => {
+      const k = T.length, t = RI(5, k < 2 ? 9 : 12), a = RI(1, t - 2), ans = t - a;
+      if (k === 1) { const b = RI(1, 3), tt = RI(b + 2, 7); return { p: { dots: [b, tt] }, h: `Cover up ${b} of the ${tt} dots with your finger. How many can you still see?`, a: [tt - b], x: `The box hides ${tt - b}. Take ${b} away from ${tt} and ${tt - b} are left.` }; }
+      if (k === 3) return { p: E(`${a} + [] = ${t}`), h: `The box can come second. It is still a mystery number. Count on from ${a}.`, a: [ans], x: `The box hides ${ans}, because ${a} + ${ans} = ${t}.` };
+      if (k === 4) { const t2 = RI(8, 15); return { p: E(`[] + 1 = ${t2}`), h: `Which number comes just before ${t2}?`, a: [t2 - 1], x: `The box hides ${t2 - 1}, because ${t2 - 1} + 1 = ${t2}.` }; }
+      return { p: E(`[] + ${a} = ${t}`), h: k ? `Count on from ${a} until you reach ${t}.` : `Start at ${a}. How many more do you need to get to ${t}? Use your fingers.`, a: [ans], x: `The box hides ${ans}, because ${ans} + ${a} = ${t}.` };
+    },
+    () => {
+      const k = T.length;
+      if (k < 2) { const t = RI(5, 10), a = RI(1, t - 2); return { p: { scale: [[B_('?'), W_(a)], [W_(t)]], eq: ['[?] = []'] }, h: k ? 'What must you take from both sides, so that the box is alone?' : `Take ${a} from both sides. What is left on the right?`, a: [t - a], x: `The box weighs ${t - a}. Take ${a} from both sides. ${t} take away ${a} is ${t - a}.` }; }
+      if (k === 2) { const h = RI(2, 6); return { p: { scale: [[B_('?'), B_('?')], [W_(2 * h)]], eq: ['[?] = []'] }, h: `Both boxes weigh the same. Two of what make ${2 * h}?`, a: [h], x: `Each box weighs ${h}, because ${h} + ${h} = ${2 * h}.` }; }
+      if (k === 3) { const t = RI(8, 14), a = RI(2, t - 3); return { p: E(`[] + ${a} = ${t}`), h: 'Picture it on a balance. What would you take from both sides?', a: [t - a], x: `The box hides ${t - a}. Take ${a} from both sides. ${t} take away ${a} is ${t - a}.` }; }
+      const a = RI(3, 9), b = RI(2, 9); return { p: E(`${a} + [] = ${a} + ${b}`), h: 'Look closely before you add anything. What is the same on both sides?', a: [b], x: `The box hides ${b}. Both sides have a ${a}, so the rest must match too. No adding needed!` };
+    },
+    () => {
+      const k = T.length, L = ['n', 'a', 'x', 'y', 'x'][k];
+      if (k === 4) { const h = RI(3, 9); return { p: E(`x + x = ${2 * h}`, 'x = []'), h: `Both {x}s are the same number. Which number plus itself makes ${2 * h}?`, a: [h], x: `{x} = ${h}, because ${h} + ${h} = ${2 * h}.` }; }
+      const t = RI(6, 14), a = RI(2, t - 2), second = k === 3;
+      return { p: E(second ? `${a} + ${L} = ${t}` : `${L} + ${a} = ${t}`, `${L} = []`), h: [`{${L}} is just a box with a different name. Count on from ${a}.`, `What do you add to ${a} to make ${t}?`, `Cover the {${L}} with your finger. Which number is hiding under it?`, `The letter can come second. Count on from ${a}.`][k], a: [t - a], x: `{${L}} = ${t - a}, because ${second ? `${a} + ${t - a}` : `${t - a} + ${a}`} = ${t}.` };
+    },
+    () => {
+      const k = T.length, L = k === 4 ? 'n' : 'x';
+      if (k === 1 || k === 3) { const a = RI(2, 6), r = RI(4, 12); return { p: E(`x − ${a} = ${r}`, 'x = []'), h: k === 1 ? `Someone took ${a} away. What would put it back? Do it to both sides.` : `Will {x} be bigger than ${r} or smaller than ${r}? Think about what was taken away.`, a: [r + a], x: `{x} = ${r + a}. Add ${a} to both sides: ${r} + ${a} = ${r + a}. Check: ${r + a} − ${a} = ${r}.` }; }
+      const a = k === 4 ? pick([10, 20]) : RI(2, 8), t = a + RI(3, 15);
+      return { p: E(`${L} + ${a} = ${t}`, `${L} = []`), h: k === 0 ? `What undoes + ${a}? Do it to both sides.` : k === 2 ? 'Take the same number from both sides, so that {x} is all alone.' : 'What has to go, so that {n} is alone?', a: [t - a], x: `{${L}} = ${t - a}. Take ${a} from both sides: ${t} − ${a} = ${t - a}.` };
+    },
+    () => {
+      const k = T.length;
+      if (k === 0) { const h = RI(2, 6); return { p: E(`[x:o] + [x:o] = ${2 * h}`, 'x = []'), h: `Same colour, same number. Two of what make ${2 * h}?`, a: [h], x: `{x} = ${h}, because ${h} + ${h} = ${2 * h}.` }; }
+      if (k === 3) { const s = RI(4, 7); return { p: E(`[a:r] + [b:b] = ${s}`, `[] + [] = ${s}`), h: 'Different colours can hide different numbers. So there is more than one right answer!', a: v => v.length === 2 && v[0] + v[1] === s, x: `Lots of answers work. Any two numbers that make ${s} are right, like 1 and ${s - 1}.` }; }
+      const m = k === 1 ? 2 : k === 2 ? pick([3, 4]) : pick([5, 10]), j = RI(2, k === 4 ? 4 : 5), seq = Array.from({ length: j }, (_, q) => m * (q + 1)).join(', ');
+      return { p: E(k === 1 ? `${m} × x = ${m * j}` : `${m}x = ${m * j}`, 'x = []'), h: k === 1 ? `Count up in ${m}s until you get to ${m * j}. How many jumps did you make?` : k === 2 ? `${m}{x} means ${m} times {x}. Count up in ${m}s.` : `Count up in ${m}s on your fingers. Each finger is one jump.`, a: [j], x: `{x} = ${j}. Count up in ${m}s: ${seq}. That is ${j} jumps.` };
+    },
+    () => {
+      const q = AG[6](1), h = { add: '"Gets more" means add. So it starts {x} + ...', sub: '"Gave away" means they are gone. Which sign will you use?', mul: 'Each bag holds {x}. How do we write that many lots of {x}?' }[q.kind];
+      return { p: { story: q.story, eq: ['x = []'] }, h, a: [q.ans], x: `${q.eq.replace(/x/g, '{x}')}, so {x} = ${q.ans}.` };
+    }];
+  let guard = 0;
+  while (T.length < 5 && guard++ < 300) { const t = gens[i](), key = JSON.stringify(t.p); if (used.has(key)) continue; used.add(key); T.push(t); }
+  return T;
+}
 // ---------- views
 register({
   id: 'algebra', name: 'Algebra Book', emoji: '📘', color: '#5f3dc4', group: 'Algebra', noNew: true,
@@ -217,7 +229,8 @@ register({
     function tries(i) {
       const I = IDEAS[i]; ctx.status(`${I.name}: have a go. Tap 💡 if you get stuck.`); let solved = 0;
       const p = page(el('div', { class: 'row', style: 'max-width:860px;margin:8px auto' }, backPill(), el('button', { class: 'pill b', onclick: () => lesson(i, 0) }, '▶ Watch the lesson again')));
-      TRIES[i].forEach((t, n) => {
+      const TR = makeTries(i); window.__tries = TR;
+      TR.forEach((t, n) => {
         const inputs = [], hint = el('div', { class: 'hint', hidden: true, html: '💡 ' + rich(t.h) }), exp = el('div', { class: 'explain', hidden: true, html: '✅ ' + rich(t.x) }); let wrong = 0, ok = false;
         const show = el('button', { class: 'pill s', hidden: true, onclick: () => { exp.hidden = false; } }, 'Show me');
         const card = el('div', { class: 'card' }, el('h3', {}, 'Try ' + (n + 1)), promptNode(t.p, inputs), hint, exp, el('div', { class: 'row', style: 'margin-top:12px' },

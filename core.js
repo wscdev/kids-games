@@ -199,7 +199,10 @@ function openGame(g) {
     status(t) { const s = $('#status'); s.innerHTML = ''; s.append(...[].concat(t)); },
     setCheck(fn) { ctx._check = fn; $('#btnCheck').hidden = !fn; },
     setNew(fn) { ctx._new = fn; },
-    win(msg) { confetti(); toast(msg || pick(CHEERS)); store.set('star_' + g.id, stars(g.id) + 1); },
+    win(msg) {
+      confetti(); toast(msg || pick(CHEERS)); store.set('star_' + g.id, stars(g.id) + 1);
+      if (!g.noNew) setTimeout(() => { const s = $('#status'); if (!s.querySelector('.next')) s.append(el('button', { class: 'pill g next', onclick: () => $('#btnNew').click() }, g.id === 'dots' ? 'Play again ▶' : 'Next puzzle ▶')); }, 80);
+    },
     restart() { start(); }
   };
   function start() {

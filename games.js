@@ -1,16 +1,17 @@
 'use strict';
 // ================= Dots and Boxes (two players, one iPad)
 register({
-  id: 'dots', name: 'Dots and Boxes', emoji: '🟦', color: '#1c7ed6', group: 'Play together', levels: ['4 × 4', '6 × 6', '8 × 8', 'Chaos 8 × 8'],
+  id: 'dots', name: 'Dots and Boxes', emoji: '🟦', color: '#1c7ed6', group: 'Play together', levels: ['4 × 4', '6 × 6', '8 × 8', '9 × 12', 'Chaos 8 × 8', 'Chaos 9 × 12'],
   start(ctx) {
-    const n = [4, 6, 8, 8][ctx.level], chaos = ctx.level === 3, S = 90, P = 50, W = n * S + 2 * P;
-    const svg = board(ctx, W, W), COL = ['#1c7ed6', '#f76707'], NAME = ['Blue', 'Orange'];
-    const H = [], V = [], own = [], score = [0, 0]; let turn = 0, left = n * n;
-    for (let r = 0; r <= n; r++) { H.push(new Array(n).fill(0)); V.push(new Array(n + 1).fill(0)); own.push(new Array(n).fill(-1)); }
+    const big = ctx.level === 3 || ctx.level === 5, chaos = ctx.level >= 4, land = window.innerWidth > window.innerHeight, n0 = [4, 6, 8, 0, 8, 0][ctx.level];
+    const C = big ? (land ? 12 : 9) : n0, Rr = big ? (land ? 9 : 12) : n0, S = 90, P = 50, W = C * S + 2 * P, Hh = Rr * S + 2 * P;
+    const svg = board(ctx, W, Hh), COL = ['#1c7ed6', '#f76707'], NAME = ['Blue', 'Orange'];
+    const H = [], V = [], own = [], score = [0, 0]; let turn = 0, left = Rr * C;
+    for (let r = 0; r <= Rr; r++) { H.push(new Array(C).fill(0)); V.push(new Array(C + 1).fill(0)); own.push(new Array(C).fill(-1)); }
     const sides = (r, c) => (H[r][c] ? 1 : 0) + (H[r + 1][c] ? 1 : 0) + (V[r][c] ? 1 : 0) + (V[r][c + 1] ? 1 : 0);
     const gBox = sv('g'), gLine = sv('g'), gHit = sv('g'), gDot = sv('g'); svg.append(gBox, gLine, gHit, gDot);
     const boxEl = [];
-    for (let r = 0; r < n; r++) { boxEl.push([]); for (let c = 0; c < n; c++) { const b = sv('rect', { x: P + c * S + 5, y: P + r * S + 5, width: S - 10, height: S - 10, rx: 12, fill: 'transparent' }); gBox.append(b); boxEl[r].push(b); } }
+    for (let r = 0; r < Rr; r++) { boxEl.push([]); for (let c = 0; c < C; c++) { const b = sv('rect', { x: P + c * S + 5, y: P + r * S + 5, width: S - 10, height: S - 10, rx: 12, fill: 'transparent' }); gBox.append(b); boxEl[r].push(b); } }
     const edges = [];
     function addEdge(type, r, c) {
       const x1 = P + c * S, y1 = P + r * S, x2 = type === 'h' ? x1 + S : x1, y2 = type === 'h' ? y1 : y1 + S;
@@ -19,11 +20,11 @@ register({
       const e = { type, r, c, line }; edges.push(e); gLine.append(line); gHit.append(hit);
       tap(hit, () => play(e, turn));
     }
-    for (let r = 0; r <= n; r++) for (let c = 0; c < n; c++) addEdge('h', r, c);
-    for (let r = 0; r < n; r++) for (let c = 0; c <= n; c++) addEdge('v', r, c);
-    for (let r = 0; r <= n; r++) for (let c = 0; c <= n; c++) gDot.append(sv('circle', { cx: P + c * S, cy: P + r * S, r: 8, fill: '#343a40' }));
+    for (let r = 0; r <= Rr; r++) for (let c = 0; c < C; c++) addEdge('h', r, c);
+    for (let r = 0; r < Rr; r++) for (let c = 0; c <= C; c++) addEdge('v', r, c);
+    for (let r = 0; r <= Rr; r++) for (let c = 0; c <= C; c++) gDot.append(sv('circle', { cx: P + c * S, cy: P + r * S, r: 8, fill: '#343a40' }));
     const taken = e => e.type === 'h' ? H[e.r][e.c] : V[e.r][e.c];
-    const boxesOf = e => (e.type === 'h' ? [[e.r - 1, e.c], [e.r, e.c]] : [[e.r, e.c - 1], [e.r, e.c]]).filter(([r, c]) => r >= 0 && c >= 0 && r < n && c < n);
+    const boxesOf = e => (e.type === 'h' ? [[e.r - 1, e.c], [e.r, e.c]] : [[e.r, e.c - 1], [e.r, e.c]]).filter(([r, c]) => r >= 0 && c >= 0 && r < Rr && c < C);
     function setEdge(e, color) { if (e.type === 'h') H[e.r][e.c] = 1; else V[e.r][e.c] = 1; e.line.setAttribute('stroke', color); e.line.setAttribute('stroke-width', 9); e.line.removeAttribute('stroke-dasharray'); }
     function play(e, who) {
       if (taken(e) || left === 0) return;
@@ -147,7 +148,7 @@ function boggleGame(lang) {
         if (!w) return;
         if (w.length < 3) toast(T.min, false);
         else if (found.has(w)) toast(T.dup, false);
-        else if (D.all.has(w)) { found.add(w); score += w.length >= 5 ? 2 : 1; list.prepend(el('span', { class: 'pop' }, w.toUpperCase())); toast(pick(CHEERS)); if (found.size % 5 === 0) ctx.win(found.size + ' ✓'); }
+        else if (D.all.has(w)) { found.add(w); score += w.length >= 5 ? 2 : 1; list.prepend(el('span', { class: 'pop' }, w.toUpperCase())); toast(pick(CHEERS)); if (found.size % 5 === 0) confetti(); }
         else { toast(T.no, false); shakeEl(svg); }
         sel = []; draw();
       }
@@ -300,7 +301,7 @@ register({
       show(found);
       if (found === total && !wrong) ctx.win('Every equation found!'); else if (found && !wrong) toast(`${found} right! Keep going.`); else if (wrong) toast(`${found} right. Red ones need another look.`, false); else toast('Fill in some circles first.', false);
     });
-    window.__dbg = { G, circ, ck };
+    window.__dbg = { G, circ, ck, sig: G.val.join() };
     show(0);
   }
 });

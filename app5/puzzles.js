@@ -42,8 +42,10 @@ function hexBoard(N, cls, blanksPer, div) {
     }
     if (!ok) continue;
     // choose blanks: at most two per hexagon, a shared blank counts for both
+    // without division, never blank the side that could only be found by dividing (the first number of a times spoke)
+    const noBlank = new Set(); if (!div) H.forEach(h => { for (let q = 0; q < 3; q++) if (h.op[q] === '×') noBlank.add(h.side[q]); });
     const cnt = H.map(() => 0); let want = blanksPer * N, guard = 0;
-    while (want > 0 && guard++ < 200) { const s = pick(sides); if (s.blank) continue; const hs = H.map((h, i) => h.side.includes(s) ? i : -1).filter(i => i >= 0); if (hs.some(i => cnt[i] >= Math.min(2, blanksPer || 0))) continue; s.blank = true; hs.forEach(i => cnt[i]++); want--; }
+    while (want > 0 && guard++ < 200) { const s = pick(sides); if (s.blank || noBlank.has(s)) continue; const hs = H.map((h, i) => h.side.includes(s) ? i : -1).filter(i => i >= 0); if (hs.some(i => cnt[i] >= Math.min(2, blanksPer || 0))) continue; s.blank = true; hs.forEach(i => cnt[i]++); want--; }
     // solve it the way a child must: only steps that follow for certain
     const known = new Map(sides.map(s => [s, s.blank ? 0 : s.v])), cen = H.map(() => 0); let moved = true;
     const sign = (h, p, toB) => toB ? h.op[p] : HEXINV[h.op[p]];

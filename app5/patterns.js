@@ -170,11 +170,11 @@ register({
   id: 'growing', name: 'Growing shapes', icon: 'growing', group: 'Patterns', levels: ['The next one', 'Two steps ahead', 'Stage 10', 'Stage 20 and beyond', 'Write the rule'],
   start(ctx) {
     pRounds(ctx, 4, (page, lv, done) => {
-      const kind = lv === 3 || Math.random() < 0.55 ? 0 : RI(1, 3), G = GROW[kind], a = RI(2, 4), b = RI(0, 3), val = n => G.f(n, a, b), stage = [4, RI(5, 6), 10, pick([20, 50, 100]), 0][lv], row = el('div', { class: 'row', style: 'justify-content:center;align-items:flex-end;gap:26px' });
+      const young = ctx.band < 2, kind = lv === 3 || Math.random() < 0.55 ? 0 : young && lv === 4 ? pick([1, 3]) : RI(1, 3), G = GROW[kind], a = RI(2, 4), b = RI(0, 3), val = n => G.f(n, a, b), stage = [4, RI(5, 6), 10, pick([20, 50, 100]), 0][lv], row = el('div', { class: 'row', style: 'justify-content:center;align-items:flex-end;gap:26px' });
       [1, 2, 3].forEach(n => { const pts = G.pts(n, a, b), w = Math.max(...pts.map(p => p[0])) + 1, h = Math.max(...pts.map(p => p[1])) + 1, u = 26, svg = sv('svg', { viewBox: `0 0 ${w * u + 8} ${h * u + 8}`, width: (w * u + 8) * (PHONE ? 0.8 : 1.2), height: (h * u + 8) * (PHONE ? 0.8 : 1.2) }); pts.forEach(p => svg.append(sv('circle', { cx: 4 + p[0] * u + u / 2, cy: 4 + (h - 1 - p[1]) * u + u / 2, r: 10, fill: p[2] ? '#f59f00' : '#7048e8' }))); row.append(el('div', { style: 'text-align:center' }, svg, el('div', { class: 'big' }, 'Stage ' + n), el('div', { class: 'sub' }, val(n) + ' dots'))); });
       page.append(el('h2', { class: 'bigq' }, lv === 4 ? 'Which rule gives the number of dots at stage n?' : `How many dots at stage ${stage}?`), row);
       if (lv < 4) return pAsk(page, `Stage ${stage} has`, val(stage), ok => { if (ok) page.append(el('div', { class: 'explain' }, 'The rule: ' + G.text(a, b) + ', where n is the stage number.')); done(ok); });
-      const right = G.text(a, b), opts = [right]; [GROW[0].text(a + 1, b), GROW[0].text(a, b + 1), GROW[1].text(), GROW[2].text(), GROW[3].text(), GROW[0].text(a, 0)].forEach(t => { if (!opts.includes(t) && opts.length < 4) opts.push(t); }); window.__ans = right; pChoices(page, shuffle(opts), o => o === right, done);
+      const right = G.text(a, b), opts = [right]; [GROW[0].text(a + 1, b), GROW[0].text(a, b + 1), GROW[1].text(), GROW[2].text(), GROW[3].text(), GROW[0].text(a, 0)].filter(s => !young || !s.includes('÷')).forEach(t => { if (!opts.includes(t) && opts.length < 4) opts.push(t); }); window.__ans = right; pChoices(page, shuffle(opts), o => o === right, done);
     });
   }
 });

@@ -245,6 +245,8 @@ const KEYS = { num: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'], sign: ['
 let padResolve = null;
 function askInput(kind, cur = '', maxLen = 3) {
   return new Promise(resolve => {
+    // no division sign for children who have not met division
+    const KL = kind === 'sign' && bandOf() < 2 && !App.parent ? KEYS.sign.filter(k => k !== '÷') : KEYS[kind];
     const pad = $('#pad'), cv = $('#padCanvas'), valEl = $('#padVal'), keys = $('#padKeys'), alt = $('#padAlt');
     let val = String(cur || ''), strokes = [], curS = null, timer = 0, accT = 0, fresh = true, lastStrokes = null;
     const single = kind !== 'num';
@@ -259,8 +261,8 @@ function askInput(kind, cur = '', maxLen = 3) {
       alt.innerHTML = ''; if (!list || !list.length) return; alt.append('Not right? ');
       list.forEach(ch => alt.append(el('button', { class: 'key alt', onpointerdown: e => { e.preventDefault(); clearTimeout(accT); if (lastStrokes) Reco.learn(ch, lastStrokes); val = single ? ch : val.slice(0, -1) + ch; show(); setAlt(null); if (single) done(val); } }, ch)));
     };
-    keys.innerHTML = ''; keys.className = single && KEYS[kind].length < 5 ? 'few' : ''; setAlt(null);
-    KEYS[kind].forEach(k => keys.append(el('button', { class: 'key', onpointerdown: e => { e.preventDefault(); setAlt(null); put(k); if (single) done(val); } }, k)));
+    keys.innerHTML = ''; keys.className = single && KL.length < 5 ? 'few' : ''; setAlt(null);
+    KL.forEach(k => keys.append(el('button', { class: 'key', onpointerdown: e => { e.preventDefault(); setAlt(null); put(k); if (single) done(val); } }, k)));
     $('#padDel').onpointerdown = e => { e.preventDefault(); clearTimeout(accT); val = single ? '' : val.slice(0, -1); fresh = false; show(); clear(); setAlt(null); };
     $('#padOk').onpointerdown = e => { e.preventDefault(); done(val); };
     pad.onpointerdown = e => { if (e.target === pad) done(null); };
@@ -277,7 +279,7 @@ function askInput(kind, cur = '', maxLen = 3) {
       if (!curS) return; curS = null;
       // wait long enough for a second stroke: a slow two-stroke 4 must not be read as two characters
       timer = setTimeout(() => {
-        const order = Reco.rank(strokes, KEYS[kind]); lastStrokes = strokes.map(s => s.slice()); clear();
+        const order = Reco.rank(strokes, KL); lastStrokes = strokes.map(s => s.slice()); clear();
         if (order.length) { put(order[0]); setAlt(order.slice(1, 3)); if (single) accT = setTimeout(() => done(val), 1500); }
       }, single ? 750 : 1150);
     };

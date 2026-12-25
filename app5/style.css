@@ -29,7 +29,7 @@ body.night .coin{box-shadow:0 0 0 2px #f5b400}
 .tile .nm{font-size:18px;font-weight:900;line-height:1.12}
 .tile .st{font-size:13px;font-weight:700;min-height:16px;opacity:.85}
 .tile.lock{filter:grayscale(.85);opacity:.6}
-.tile.lock:after{content:"";position:absolute;right:8px;top:8px;width:34px;height:34px;background:url(assets/icons/padlock.webp) center/contain no-repeat}
+.tile.lock:after{content:"";position:absolute;right:8px;top:8px;width:34px;height:34px;background:url(../assets/icons/padlock.webp) center/contain no-repeat}
 .tile.wide{grid-column:1/-1;flex-direction:row;justify-content:flex-start;gap:16px;min-height:112px;padding:12px 20px;text-align:left}
 .tile.wide .nm{font-size:26px}.tile.wide .st{font-size:16px}
 .tile.mys{background:var(--chip)!important;color:var(--fg);min-height:110px}

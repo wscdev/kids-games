@@ -106,10 +106,10 @@ function bogData(lang) {
 }
 const FILL = { en: 'eeeeeeaaaaaiiiioooottttnnnnsssrrrrhhlllddccuummppgbfyw', es: 'aaaaaaeeeeeeoooosssrrrrnnniiillddtttuuccmmppbgv' };
 function boggleGame(lang) {
-  const T = lang === 'en' ? { name: 'Boggle', min: '3 letters or more!', dup: 'Already found!', no: 'Not in my word list', found: 'Words found', hide: 'easy words are hiding here', tip: 'Drag across letters that touch. Or tap them one by one, then press Check.' }
-    : { name: 'Boggle Español', min: '¡3 letras o más!', dup: '¡Ya la tienes!', no: 'No está en mi lista', found: 'Palabras', hide: 'palabras fáciles se esconden aquí', tip: 'Arrastra el dedo por letras que se tocan. O tócalas una a una y pulsa Check.' };
+  const T = lang === 'en' ? { name: 'Boggle', min: '3 letters or more!', dup: 'Already found!', no: 'Not in my word list', found: 'Words found', goal: n => `Find ${n} words to finish`, done: n => `Finished! ${n} words found. Keep hunting if you like`, hide: 'easy words are hiding here', tip: 'Drag across letters that touch. Or tap them one by one, then press Check.' }
+    : { name: 'Boggle Español', min: '¡3 letras o más!', dup: '¡Ya la tienes!', no: 'No está en mi lista', found: 'Palabras', goal: n => `Encuentra ${n} palabras para terminar`, done: n => `¡Terminado! ${n} palabras. Sigue buscando si quieres`, hide: 'palabras fáciles se esconden aquí', tip: 'Arrastra el dedo por letras que se tocan. O tócalas una a una y pulsa Check.' };
   return {
-    id: 'boggle_' + lang, name: T.name, icon: 'boggle_' + lang, group: 'Words',
+    id: 'boggle_' + lang, name: T.name, icon: 'boggle_' + lang, group: 'Words', winMore: lang === 'en' ? 'Keep hunting' : 'Seguir buscando',
     levels: { 1: ['4 × 4', '4 × 4, more words', '5 × 5', '5 × 5, more words', '5 × 5, lots of words'], 2: ['5 × 5, 4 letters', '5 × 5, more words', '5 × 5, lots of words', '5 × 5, longer words'] },
     start(ctx) {
       const D = bogData(lang), old = ctx.band === 2, N = old || ctx.level >= 2 ? 5 : 4, MIN = old ? 4 : 3, NN = N * N, target = old ? [4, 6, 9, 7][ctx.level] : [4, 6, 6, 9, 12][ctx.level], LONG = old && ctx.level === 3 ? 5 : MIN, g = new Array(NN).fill(null), DIRS = [[0, 1], [1, 0], [1, 1], [-1, 1]];
@@ -144,7 +144,7 @@ function boggleGame(lang) {
         tiles.forEach((t, i) => { const on = sel.includes(i); t.setAttribute('fill', on ? '#d0bfff' : '#fff3bf'); t.setAttribute('stroke', on ? '#7048e8' : '#fab005'); });
         line.setAttribute('points', sel.map(i => ctr(i).join(',')).join(' ')); cur.textContent = sel.map(i => g[i]).join('').toUpperCase();
         const kidFound = [...found].filter(w => hidden.has(w)).length;
-        info.textContent = `${T.found}: ${found.size} / ${tgt}   ·   ${hidden.size} ${T.hide} (${kidFound} ✓)`;
+        info.textContent = found.size < tgt ? `${T.goal(tgt)}: ${found.size} / ${tgt}` : `${T.done(found.size)}   ·   ${hidden.size} ${T.hide} (${kidFound} ✓)`;
       }
       function submit() {
         const w = sel.map(i => g[i]).join('');

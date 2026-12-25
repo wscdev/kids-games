@@ -20,7 +20,7 @@
 (function(){var shown=0;function show(m){if(shown++>5)return;var d=document.getElementById('bootErr');if(!d){d=document.createElement('div');d.id='bootErr';d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#fff3bf;color:#5c3c00;font:16px/1.4 -apple-system,Arial,sans-serif;padding:14px 16px;border-bottom:3px solid #f08c00;white-space:pre-wrap';d.textContent='Puzzle Box could not start. Check the internet connection and reload the page. If it still fails, send this to the grown-up who set it up:\n';(document.body||document.documentElement).appendChild(d);}d.textContent+='\n'+m;}
 window.addEventListener('error',function(e){if(window.__booted)return;show((e.message||'error')+'  ['+String(e.filename||'').split('/').pop()+':'+(e.lineno||0)+':'+(e.colno||0)+']');});
 window.addEventListener('unhandledrejection',function(e){if(window.__booted)return;show('promise: '+(e.reason&&e.reason.message||e.reason));});
-setTimeout(function(){if(!window.__booted&&!shown)show('The page loaded but the app did not start.  '+navigator.userAgent);},6000);})();
+window.addEventListener('load',function(){setTimeout(function(){if(!window.__booted&&!shown)show('The page loaded but the app did not start.  '+navigator.userAgent);},3000);});})();
 </script>
 <div id="home"></div>
 <div id="game" hidden>
@@ -68,7 +68,7 @@ setTimeout(function(){if(!window.__booted&&!shown)show('The page loaded but the 
 <script src="app5/wordgames.js"></script>
 <script src="app5/play.js"></script>
 <script>
-applyTheme(); showHome(); splash(); window.__booted=true;
+applyTheme(); warmImages(); showHome(); splash(); window.__booted=true;
 if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>

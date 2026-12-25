@@ -111,7 +111,7 @@ register({
     const backPill = () => el('button', { class: 'pill s', onclick: menu }, '◀ All chapters');
     function menu() {
       const N = chapN(); ctx.status(N >= 12 ? 'All twelve chapters done!' : `Chapter ${N + 1} of 12. Pass its check to open more games.`);
-      const p = page();
+      const p = page(); ctx.touched = false;
       if (N < 12) p.append(el('p', { class: 'note' }, 'Too easy? Take the check of any chapter further down. Pass it and every chapter before it counts as done.'));
       CH.forEach((C, i) => {
         const n = i + 1, passed = n <= N, cur = n === N + 1, open = passed || cur || App.parent, done = part => store.get(key(i, part), 0) ? ' ✓' : '';

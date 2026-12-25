@@ -292,6 +292,7 @@ function register(g) {
   g.color = g.color || GCOL[g.group] || 't1'; App.games.push(g);
 }
 const gameById = id => App.games.find(g => g.id === id);
+const closeWinCard = () => document.querySelectorAll('.winGate').forEach(n => n.remove());
 function tileFor(g, o = {}) {
   const locked = !isOpen(g), sub = o.sub || (g.fun ? 'Costs ' + funCost(g) + ' coins' : g.folder ? '' : 'Level ' + shownLevel(g));
   return el('button', { class: 'tile' + (locked ? ' lock' : '') + (o.wide ? ' wide' : ''), 'data-id': g.id, style: `background:var(--${g.color})`, onclick: () => locked ? toast('Finish algebra chapter ' + g.chapter + ' to open this.', false) : openGame(g, o.from) },
@@ -299,7 +300,7 @@ function tileFor(g, o = {}) {
 }
 let resumeTried = {};
 function showHome() {
-  if (padResolve) padResolve(null); stopSpeak(); stopClock();
+  if (padResolve) padResolve(null); stopSpeak(); stopClock(); closeWinCard();
   App.gen = (App.gen || 0) + 1; App.cur = null; $('#game').hidden = true; const h = $('#home'); h.hidden = false; h.innerHTML = ''; h.scrollTop = 0;
   const P = players();
   if (!P.length) return setupScreen(h);
@@ -377,9 +378,18 @@ function openGame(g, from, resume) {
       }
       stopClock();
       if (!g.noNew) setTimeout(() => { const s = $('#status'); if (!s.querySelector('.next')) s.append(el('button', { class: 'pill g next', onclick: () => go(false) }, g.fun ? 'Play again ▶' : 'Next puzzle ▶')); }, 80);
+      if (!g.noNew) ctx.after(() => winCard(msg), 900);
     },
     restart() { start(); }
   };
+  // finishing a board is announced by a card in the middle of the screen, not just a passing message
+  function winCard(msg) {
+    closeWinCard(); const gate = el('div', { class: 'gate winGate' }), shut = () => gate.remove(), more = g.winMore;
+    gate.append(el('div', { class: 'card', style: 'max-width:460px;text-align:center' }, el('img', { src: icon('trophy'), alt: '', style: 'width:110px;height:110px' }), el('h3', { style: 'font-size:30px;margin:4px 0' }, g.fun ? (msg || 'Game over') : 'Puzzle finished!'),
+      !g.fun && live() && ctx.coinsHere ? el('p', { class: 'big', style: 'margin:6px 0 12px' }, el('span', { class: 'coin' }, el('i'), el('b', {}, '+' + ctx.coinsHere)), ' coins from this puzzle') : null,
+      el('div', { class: 'row', style: 'justify-content:center' }, el('button', { class: 'pill g', id: 'wcNext', style: 'font-size:22px;padding:12px 22px', onclick: () => { shut(); go(false); } }, g.fun ? 'Play again ▶' : 'Next puzzle ▶'), el('button', { class: 'pill s', id: 'wcStay', onclick: shut }, more || 'Look at it'), el('button', { class: 'pill s', id: 'wcHome', onclick: () => { shut(); back(); } }, '◀ Home'))));
+    gate.onpointerdown = e => { if (e.target === gate) shut(); }; document.body.append(gate);
+  }
   if (g.fun) ctx.manual = Math.min(store.get('fl_' + g.id, 0), nl - 1);
   const saveOpen = () => { if (live() && !g.fun && !g.noResume && !ctx.won) store.set('open', { id: g.id, seed: ctx.seed, got: ctx.got, level: ctx.level, frac: ctx.frac }); };
   // ---- the clock: an extra ladder at each level. Each win shortens it, two misses ease it
@@ -408,9 +418,9 @@ function openGame(g, from, resume) {
     cs.fresh = false; cs.miss = 0; cs.t = Math.max(cs.floor, Math.round(cs.t * 0.9)); all[k] = cs; store.set('ck', all);
   }
   function start(keep) {
-    if (padResolve) padResolve(null); stopSpeak(); stopClock();
+    if (padResolve) padResolve(null); stopSpeak(); stopClock(); closeWinCard();
     App.gen = (App.gen || 0) + 1;
-    ctx.stage.innerHTML = ''; ctx.stage.scrollTop = 0; ctx.setCheck(null); ctx._new = null; ctx.prompt = ''; ctx.wrongs = 0; ctx.checked = false; ctx.got = 0; ctx.total = 0; ctx.won = false; ctx.coinsHere = 0; ctx.clockLost = false; ctx._skip = 0; ctx._best = 0;
+    ctx.stage.innerHTML = ''; ctx.stage.scrollTop = 0; ctx.setCheck(null); ctx._new = null; ctx.prompt = ''; ctx.wrongs = 0; ctx.checked = false; ctx.got = 0; ctx.total = 0; ctx.won = false; ctx.coinsHere = 0; ctx.clockLost = false; ctx._skip = 0; ctx._best = 0; ctx.touched = false; ctx.stage.onpointerdown = () => { ctx.touched = true; };
     if (keep) { ctx.level = Math.min(keep.level, nl - 1); ctx.frac = keep.frac || 0; ctx.seed = keep.seed; ctx._skip = keep.got; }
     else { const d = ctx.manual != null ? ctx.manual + 1 : dialGet(g); ctx.level = Math.min(nl - 1, Math.floor(d) - 1); ctx.frac = d - Math.floor(d); ctx.seed = (Math.random() * 4294967296) >>> 0; }
     const lv = $('#levels'); lv.innerHTML = '';
@@ -432,11 +442,11 @@ function openGame(g, from, resume) {
   }
   // leaving a started board before 80% costs one coin; after that, or before the first right answer, it is free
   function leave(then) {
-    const frac = ctx.total ? ctx.got / ctx.total : 0;
-    if (!live() || g.fun || g.noQuitFee || !ctx.got || ctx.won || frac >= 0.8) { store.set('open', null); return then(); }
-    confirmBox('Leave this puzzle?', coins() > 0 ? 'Leaving now costs 1 coin. Finish it and you keep everything.' : 'You are so close. Keep going!', 'Leave', 'Keep playing', yes => {
-      if (!yes) return; spendCoins(Math.min(1, coins())); store.set('open', null); if (ctx.manual == null && !g.noDial) dialSet(g, dialGet(g) - 0.2); then();
-    });
+    const frac = ctx.total ? ctx.got / ctx.total : 0, fee = live() && !g.fun && !g.noQuitFee && ctx.got > 0 && !ctx.won && frac < 0.8;
+    const started = !ctx.won && !g.folder && (ctx.got > 0 || ctx.wrongs > 0 || ctx.touched) && !(g.fun && !App.parent && !ctx.paid);
+    if (!started) { if (!fee) store.set('open', null); return then(); }
+    const text = fee ? (coins() > 0 ? 'Leaving now costs 1 coin. Finish it and you keep everything.' : 'You are so close. Keep going!') : g.fun && !App.parent ? 'You paid coins for this game. Leaving ends it.' : 'This puzzle will be gone if you leave.';
+    confirmBox('Leave this puzzle?', text, 'Leave', 'Keep playing', yes => { if (!yes) return; if (fee) { spendCoins(Math.min(1, coins())); if (ctx.manual == null && !g.noDial) dialSet(g, dialGet(g) - 0.2); } store.set('open', null); then(); });
   }
   const back = () => from ? openGame(from) : showHome();
   function go(ask) { const f = () => { ctx.paid = false; ctx.timed = false; ctx._new ? ctx._new() : start(); }; ask ? leave(f) : f(); }
@@ -527,6 +537,8 @@ function newestVersion() {
   if (location.protocol !== 'https:' && location.protocol !== 'http:') return Promise.resolve(0);
   return fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => +j.v || 0).catch(() => -1);
 }
+const warm = [];
+function warmImages() { const want = new Set(['coin', 'padlock', 'guest', 'parentkey', 'quest', 'clock', 'mysterybox', 'trophy', 'mastered']); App.games.forEach(g => want.add(g.icon)); [...want].map(icon).concat(players().map(p => avatarSrc(p.avatar))).forEach(src => { const i = new Image(); i.decoding = 'async'; i.src = src; warm.push(i); }); }
 function checkVersion(manual) {
   newestVersion().then(v => {
     if (v > VERSION) { if (!$('#splash') && (manual || !App.cur)) splash(v); }

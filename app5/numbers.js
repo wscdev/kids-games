@@ -1,6 +1,7 @@
 'use strict';
 // ================= triangle lattice (shared by the number and fraction triangles)
-function plantLattice(n, rows, k, makeTriple, fill, valid) {
+// share: chance that a new triangle is built onto one corner of an earlier one, so that number belongs to both. makeTriple(i, must) must then return a triple containing must, or null
+function plantLattice(n, rows, k, makeTriple, fill, valid, share) {
   const cells = [], tris = [], by = {};
   for (let r = 0; r < rows; r++) for (let i = 0; i < n - (r % 2); i++) cells.push(r + ',' + i);
   for (let r = 0; r < rows - 1; r++) {
@@ -9,8 +10,15 @@ function plantLattice(n, rows, k, makeTriple, fill, valid) {
   }
   cells.forEach(c => by[c] = tris.filter(t => t.includes(c)));
   for (let attempt = 0; attempt < 600; attempt++) {
-    const val = {}, planted = [], meta = [];
-    for (const t of shuffle(tris.slice())) { if (planted.length === k) break; if (t.some(q => q in val)) continue; const m = makeTriple(planted.length), v = shuffle((m.v || m).slice()); t.forEach((q, j) => val[q] = v[j]); planted.push(t); meta.push(m); }
+    const val = {}, planted = [], meta = [], shared = new Set();
+    for (const t of shuffle(tris.slice())) {
+      if (planted.length === k) break; const have = t.filter(q => q in val); if (have.length > 1) continue;
+      if (have.length === 1) {
+        if (!share || shared.has(have[0]) || Math.random() >= share) continue; const m = makeTriple(planted.length, val[have[0]]); if (!m) continue;
+        const v = (m.v || m).slice(), at = v.indexOf(val[have[0]]); if (at < 0) continue; v.splice(at, 1); shuffle(v); t.filter(q => q !== have[0]).forEach((q, j) => val[q] = v[j]); shared.add(have[0]); planted.push(t); meta.push(m); continue;
+      }
+      const m = makeTriple(planted.length), v = shuffle((m.v || m).slice()); t.forEach((q, j) => val[q] = v[j]); planted.push(t); meta.push(m);
+    }
     if (planted.length < k) continue;
     let ok = true;
     for (const q of shuffle(cells.filter(c => !(c in val)))) {
@@ -20,7 +28,7 @@ function plantLattice(n, rows, k, makeTriple, fill, valid) {
     }
     if (!ok) continue;
     const sol = tris.filter(t => valid(t.map(z => val[z])));
-    if (sol.length === k && sol.every(t => planted.includes(t))) return { n, rows, cells, tris, val, planted, meta };
+    if (sol.length === k && sol.every(t => planted.includes(t))) return { n, rows, cells, tris, val, planted, meta, shared: shared.size };
   }
   return null;
 }
@@ -31,7 +39,7 @@ function triangleUI(ctx, L, drawVal, what) {
   const gT = sv('g'), gC = sv('g'); svg.append(gT, gC);
   const circ = {}, done = new Set(), total = L.planted.length; let sel = [], found = 0, busy = false; ctx.goal(total);
   const metaOf = t => (L.meta && L.meta[L.planted.indexOf(t)]) || {};
-  const show = () => ctx.status(L.missing ? `Filled ${found} of ${total}.  Tap a dotted circle and write the missing number.` : `Found ${found} of ${total}.  Tap three touching ${what}.`);
+  const show = () => ctx.status(L.missing ? `Filled ${found} of ${total}.  Tap a dotted circle and write the missing number.` : `Found ${found} of ${total}.  Tap three touching ${what}.` + (L.shared ? '  A number can belong to two triangles.' : ''));
   const mark = t => {
     done.add(t); const col = PAL[found % PAL.length], pts = t.map(pos), cx = (pts[0][0] + pts[1][0] + pts[2][0]) / 3, cy = (pts[0][1] + pts[1][1] + pts[2][1]) / 3;
     gT.append(sv('polygon', { class: 'fade', points: pts.map(p => [cx + (p[0] - cx) * 1.55, cy + (p[1] - cy) * 1.55].join(',')).join(' '), fill: col, 'fill-opacity': .28, stroke: col, 'stroke-width': 9, 'stroke-linejoin': 'round' }));
@@ -91,13 +99,22 @@ function addTriple(c) {
   }
   return [2, 3, 5];
 }
+function addTripleWith(c, x) {
+  if (c.dbl) return null;
+  for (let t = 0; t < 200; t++) {
+    const asSum = Math.random() < 0.5, a = asSum ? RI(1, x - 1) : x, b = asSum ? x - a : RI(1, c.hi - x), sum = a + b;
+    if (!(a >= 1 && b >= 1) || sum > c.hi || sum < (c.lo || (c.hi <= 20 ? 3 : 11))) continue; if (c.nocarry && carries(a, b)) continue; if (c.carry && !carries(a, b) && t < 100) continue; if (c.hi > 20 && (a < 3 || b < 3)) continue; if (a === b) continue;
+    return [a, b, sum];
+  }
+  return null;
+}
 register({
   id: 'addtri', name: 'Add Triangles', icon: 'add_tri', group: 'Numbers', bands: [0, 1, 2], chapter: 0, levels: { 0: ADD[0].map(x => x.n), 1: ADD[1].map(x => x.n), 2: ADD[2].map(x => x.n) },
   start(ctx) {
     const cfgs = ADD[ctx.band], c = cfgs[ctx.level], [n, rows, k] = latticeSize(c.k), dec = c.k >= 8;
-    const mk = () => { const p = ctx.pickLevel(), cc = cfgs[p.l].miss === c.miss || !c.miss ? cfgs[p.l] : c, v = addTriple(cc); return { v, l: p.l, key: 'a:' + Math.min(v[0], v[1]) + '+' + Math.max(v[0], v[1]) }; };
+    const mk = (i, must) => { const p = ctx.pickLevel(), cc = cfgs[p.l].miss === c.miss || !c.miss ? cfgs[p.l] : c, v = must == null ? addTriple(cc) : addTripleWith(cc, must); return v && { v, l: p.l, key: 'a:' + Math.min(v[0], v[1]) + '+' + Math.max(v[0], v[1]) }; };
     const fill = () => dec && Math.random() < 0.5 ? pick(addTriple(c)) + pick([-1, 1, 2, -2, 10, -10]) || 1 : Math.max(1, RI(1, c.hi));
-    const L = plantLattice(n, rows, k, mk, fill, isAdd); if (!L) return ctx.restart();
+    const L = plantLattice(n, rows, k, mk, fill, isAdd, ctx.band > 0 && ctx.level > 0 && !c.miss ? 0.15 : 0); if (!L) return ctx.restart();
     if (c.miss) { L.missing = true; L.blank = L.planted.map(() => RI(0, 2)); }
     triangleUI(ctx, L, numText, 'numbers where two add up to the third');
     if (ctx.band === 0) ctx.say(c.miss ? 'Write the missing number.' : 'Find three numbers that touch, where two add up to the third.');
@@ -113,8 +130,14 @@ register({
   start(ctx) {
     const cfgs = TIMES[ctx.band], c = cfgs[ctx.level], [n, rows, k] = latticeSize(c.k), used = new Set(), table = ctx.table || 0;
     const due = Facts.due('t:').map(key => key.slice(2).split('x').map(Number));
-    const mk = i => {
+    const mk = (i, must) => {
       if (i === 0) used.clear(); const p = ctx.pickLevel(), cc = cfgs[p.l]; let a, b;
+      if (must != null) {
+        // the shared number is either one of the two factors or the product
+        const top = Math.min(cc.hi, 12 + (cc.hi > 12 ? 8 : 0)), opts = []; if (must >= cc.lo && must <= cc.hi) for (let q = cc.lo; q <= top; q++) opts.push([must, q]); for (let q = cc.lo; q <= cc.hi; q++) if (must % q === 0 && must / q >= cc.lo && must / q <= top && must / q !== 1) opts.push([q, must / q]);
+        const ok = shuffle(opts).find(o => !(cc.cap && o[0] * o[1] > cc.cap) && !used.has(Math.min(o[0], o[1]) + 'x' + Math.max(o[0], o[1])) && !(table && o[0] !== table && o[1] !== table)); if (!ok) return null; [a, b] = ok; used.add(Math.min(a, b) + 'x' + Math.max(a, b));
+        return { v: [a, b, a * b], l: table ? 0 : p.l, key: 't:' + Math.min(a, b) + 'x' + Math.max(a, b) };
+      }
       for (let t = 0; t < 60; t++) {
         if (table) { a = table; b = RI(2, 12); } else if (p.rev && due.length && t === 0) { [a, b] = due.shift(); } else { a = RI(cc.lo, cc.hi); b = RI(cc.lo, Math.min(cc.hi, 12 + (cc.hi > 12 ? 8 : 0))); }
         if (cc.cap && a * b > cc.cap) continue; const key = Math.min(a, b) + 'x' + Math.max(a, b); if (!used.has(key)) { used.add(key); break; }
@@ -122,7 +145,7 @@ register({
       return { v: [a, b, a * b], l: table ? 0 : p.l, key: 't:' + Math.min(a, b) + 'x' + Math.max(a, b) };
     };
     const hi = table ? 12 : c.hi, fill = () => Math.random() < 0.25 ? RI(hi + 1, hi * Math.min(hi, 12)) : pick([RI(c.lo, hi), RI(c.lo, hi), RI(c.lo, hi) * RI(c.lo, Math.min(hi, 12))]);
-    const L = plantLattice(n, rows, k, mk, fill, isMul); if (!L) return ctx.restart();
+    const L = plantLattice(n, rows, k, mk, fill, isMul, ctx.level > 0 && !c.miss && !table ? 0.15 : 0); if (!L) return ctx.restart();
     if (c.miss && !table) { L.missing = true; L.blank = L.planted.map(() => RI(0, 2)); }
     triangleUI(ctx, L, numText, 'numbers where two multiply to make the third');
     // one-table practice: drill the table this child misses most

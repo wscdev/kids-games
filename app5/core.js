@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 5;
+const VERSION = 5.1;
 // ================= helpers
 const $ = (s, r = document) => r.querySelector(s);
 function el(tag, attrs = {}, ...kids) {
@@ -124,7 +124,7 @@ const Facts = {
   worst(prefix) { const f = this.all(); return Object.keys(f).filter(k => k.startsWith(prefix) && f[k].w > 0).sort((a, b) => f[b].w - f[a].w); }
 };
 // ================= difficulty dial: a hidden number per game, 1.0 up to (levels + 0.9)
-function levelsOf(g, b) { const L = g.levels; if (!L) return ['']; if (Array.isArray(L)) return L; b = b == null ? bandOf() : b; return L[b] || L[1] || L[2] || L[0] || ['']; }
+function levelsOf(g, b) { const L = g.levels; if (!L) return ['']; if (Array.isArray(L)) return L; b = b == null ? bandOf() : b; if (typeof L === 'function') return L(b, me()); return L[b] || L[1] || L[2] || L[0] || ['']; }
 function dialGet(g) {
   const n = levelsOf(g).length; let v = store.get('dial', {})[g.id]; if (v == null) v = 1;
   const pin = store.get('pin', {})[g.id]; if (pin != null) v = pin;
@@ -335,7 +335,7 @@ function showHome() {
     if (later.length) box.append(el('div', { class: 'tile mys' }, el('img', { src: icon('mysterybox'), alt: '' }), el('div', { class: 'nm' }, later.length + ' more to discover')));
     h.append(box);
   }
-  h.append(el('p', { class: 'ver' }, 'Puzzle Box version ' + VERSION)); drawCoins();
+  const ver = el('p', { class: 'ver' }, 'Puzzle Box version ' + VERSION); h.append(ver); offlineReady().then(ok => { if (ok != null) ver.textContent += ok ? '  ·  ✓ ready to use with no internet' : '  ·  still saving itself for use with no internet: stay online a little longer'; }); drawCoins();
 }
 let clockT = 0;
 function stopClock() { clearInterval(clockT); clockT = 0; const c = $('#clock'); if (c) c.hidden = true; }
@@ -537,8 +537,11 @@ function hardReload() {
 }
 function newestVersion() {
   if (location.protocol !== 'https:' && location.protocol !== 'http:') return Promise.resolve(0);
-  return fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => +j.v || 0).catch(() => -1);
+  const ask = fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => +j.v || 0);
+  return Promise.race([ask, new Promise(r => setTimeout(() => r(-1), 4000))]).catch(() => -1);
 }
+// true once every file is stored on the device, false while that is still under way, null where it cannot be known
+function offlineReady() { if (!navigator.serviceWorker || !window.caches || location.protocol === 'file:') return Promise.resolve(null); return caches.keys().then(ks => ks.some(k => k.startsWith('puzzlebox-')) ? caches.open(ks.filter(k => k.startsWith('puzzlebox-')).pop()).then(c => c.keys()).then(k => k.length >= 100) : false).catch(() => null); }
 const warm = [];
 function warmImages() { const want = new Set(['coin', 'padlock', 'guest', 'parentkey', 'quest', 'clock', 'mysterybox', 'trophy', 'mastered']); App.games.forEach(g => want.add(g.icon)); [...want].map(icon).concat(players().map(p => avatarSrc(p.avatar))).forEach(src => { const i = new Image(); i.decoding = 'async'; i.src = src; warm.push(i); }); }
 function checkVersion(manual) {

@@ -282,6 +282,11 @@ Differences from the design above.
 - **Clock.** Offered after two clean boards at a level. It starts at 90% of the child's own middle time (80% of that for ages 9 and up), never under 8 seconds.
 - **Coin-priced games.** The opponent in Battleships and Four in a row gets a little stronger each time the child wins and a little weaker each time the child loses.
 - **Battleships on tall screens.** The two grids stack.
+- **No internet.** Once it has stored itself, the app runs entirely from the device and never waits for the network. Only the version check uses the network, and it gives up after 4 seconds. The home screen says whether the device is ready for use with no internet.
+- **Algebra skip.** Any chapter's check can be taken at any time; passing it marks every earlier chapter done.
+- **Leaving a board.** Any board that has been touched asks for confirmation. The 1-coin fee rule is unchanged.
+- **Finishing a board.** A card announces it, with the coins earned.
+- **Ages 7 to 8 never see division, prime numbers or square numbers** outside algebra chapter 7. Secret sorter has a last level, "Prime and square numbers", for ages 8 and up, with an explanation available before answering and the reasons shown after.
 - **Parent mode.** Nothing played in parent mode is recorded, including algebra progress marks.
 - **One line.** The "what do they have in common" question appears once the child has judged five drawings, and pays 5 coins once.
 

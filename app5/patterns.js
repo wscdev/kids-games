@@ -109,9 +109,9 @@ const digitSum = n => String(n).split('').reduce((s, d) => s + +d, 0), isPrime =
 const SORT_OLDER = [
   [['even numbers', n => n % 2 === 0], ['odd numbers', n => n % 2 === 1], ['numbers bigger than 20', n => n > 20], ['numbers smaller than 15', n => n < 15], ['numbers bigger than 35', n => n > 35]],
   [['numbers in the 5 times table', n => n % 5 === 0], ['numbers in the 3 times table', n => n % 3 === 0], ['numbers in the 10 times table', n => n % 10 === 0], ['numbers that end in 5', n => n % 10 === 5], ['numbers with two digits', n => n >= 10]],
-  [['numbers in the 4 times table', n => n % 4 === 0], ['numbers in the 6 times table', n => n % 6 === 0], ['square numbers', n => Number.isInteger(Math.sqrt(n))], ['numbers whose digits add up to 7', n => digitSum(n) === 7], ['numbers with two digits the same', n => n > 10 && n % 11 === 0]],
-  [['prime numbers', isPrime], ['even numbers in the 3 times table', n => n % 6 === 0], ['numbers between 20 and 30', n => n > 20 && n < 30], ['numbers whose digits add up to an even number', n => digitSum(n) % 2 === 0], ['numbers in the 7 times table', n => n % 7 === 0]],
-  [['odd numbers bigger than 20', n => n % 2 === 1 && n > 20], ['one more than a number in the 4 times table', n => n % 4 === 1], ['numbers whose first digit is bigger than the last', n => n >= 10 && Math.floor(n / 10) > n % 10], ['numbers in the 3 times table but not the 2 times table', n => n % 3 === 0 && n % 2 === 1], ['numbers that are one less than a square number', n => Number.isInteger(Math.sqrt(n + 1))]]
+  [['numbers in the 4 times table', n => n % 4 === 0], ['numbers in the 6 times table', n => n % 6 === 0], ['numbers in the 9 times table', n => n % 9 === 0], ['numbers whose digits add up to 7', n => digitSum(n) === 7], ['numbers with two digits the same', n => n > 10 && n % 11 === 0]],
+  [['numbers in the 8 times table', n => n % 8 === 0], ['even numbers in the 3 times table', n => n % 6 === 0], ['numbers between 20 and 30', n => n > 20 && n < 30], ['numbers whose digits add up to an even number', n => digitSum(n) % 2 === 0], ['numbers in the 7 times table', n => n % 7 === 0]],
+  [['odd numbers bigger than 20', n => n % 2 === 1 && n > 20], ['one more than a number in the 4 times table', n => n % 4 === 1], ['numbers whose first digit is bigger than the last', n => n >= 10 && Math.floor(n / 10) > n % 10], ['numbers in the 3 times table but not the 2 times table', n => n % 3 === 0 && n % 2 === 1], ['numbers that end in 2 or 7', n => n % 5 === 2]]
 ];
 // ages 7 to 8: only ideas met by the end of second grade. No primes, no square numbers
 const SORT_YOUNGER = [
@@ -121,18 +121,48 @@ const SORT_YOUNGER = [
   [['numbers whose digits add up to 7', n => digitSum(n) === 7], ['numbers in the 6 times table', n => n % 6 === 0], ['odd numbers bigger than 20', n => n % 2 === 1 && n > 20], ['even numbers smaller than 30', n => n % 2 === 0 && n < 30], ['numbers whose first digit is bigger than the last', n => n >= 10 && Math.floor(n / 10) > n % 10]],
   [['numbers in the 7 times table', n => n % 7 === 0], ['odd numbers in the 3 times table', n => n % 3 === 0 && n % 2 === 1], ['numbers whose digits add up to 10', n => digitSum(n) === 10], ['even numbers between 20 and 40', n => n % 2 === 0 && n > 20 && n < 40], ['numbers that end in 1 or 6', n => n % 5 === 1]]
 ];
-const SORT_RULES = band => band === 2 ? SORT_OLDER : SORT_YOUNGER;
+const isSquare = n => Number.isInteger(Math.sqrt(n));
+// the last level, for ages 8 and up who have worked through the rest: two new words, each with its own explanation
+const SORT_SPECIAL = [['prime numbers', isPrime, 'prime'], ['square numbers', isSquare, 'square'], ['odd square numbers', n => isSquare(n) && n % 2 === 1, 'square'], ['prime numbers bigger than 20', n => isPrime(n) && n > 20, 'prime'], ['numbers that are not prime', n => !isPrime(n), 'prime']];
+const SORT_RULES = (band, special) => (band === 2 ? SORT_OLDER : SORT_YOUNGER).concat(special ? [SORT_SPECIAL] : []);
+const sortSpecial = (band, p) => band === 2 || (p && +p.age >= 8);
+function dotGrid(rows, cols, col) { const u = 26, svg = sv('svg', { viewBox: `0 0 ${cols * u + 8} ${rows * u + 8}`, width: cols * u + 8, height: rows * u + 8 }); for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) svg.append(sv('circle', { cx: 4 + c * u + u / 2, cy: 4 + r * u + u / 2, r: 10, fill: col })); return svg; }
+// the ways to make n by multiplying two whole numbers, smallest first: 12 -> 1 x 12, 2 x 6, 3 x 4
+const waysToMake = n => { const w = []; for (let a = 1; a * a <= n; a++) if (n % a === 0) w.push([a, n / a]); return w; };
+function sortExplain(kind, nums) {
+  const g = el('div', { class: 'gate' }), card = el('div', { class: 'card', style: 'max-width:640px;max-height:86vh;overflow:auto' }), fig = (svg, cap) => el('div', { style: 'text-align:center' }, svg, el('div', { class: 'sub' }, cap));
+  if (kind === 'square') card.append(el('h3', {}, 'What is a square number?'), el('p', { class: 'big' }, 'A square number is a number times itself.'), el('p', { class: 'big' }, '1 × 1 = 1,   2 × 2 = 4,   3 × 3 = 9,   4 × 4 = 16,   5 × 5 = 25,   6 × 6 = 36,   7 × 7 = 49'),
+    el('p', { class: 'big' }, 'That many dots fit into a perfect square:'), el('div', { class: 'row', style: 'justify-content:center;align-items:flex-end;gap:26px' }, fig(dotGrid(2, 2, '#7048e8'), '4 is 2 × 2'), fig(dotGrid(3, 3, '#7048e8'), '9 is 3 × 3'), fig(dotGrid(4, 4, '#7048e8'), '16 is 4 × 4')),
+    el('p', { class: 'big' }, '10 is not a square number: no number times itself makes 10.'));
+  else card.append(el('h3', {}, 'What is a prime number?'), el('p', { class: 'big' }, 'Think of the ways to make a number by multiplying two whole numbers.'), el('p', { class: 'big' }, '12 can be made as 1 × 12, 2 × 6 or 3 × 4. That is more than one way, so 12 is not prime.'), el('p', { class: 'big' }, '7 can only be made as 1 × 7. A number bigger than 1 with only that one way is a prime number.'),
+    el('p', { class: 'big' }, 'With dots: 12 dots make a neat block. 7 dots only make one long line.'), el('div', { class: 'row', style: 'justify-content:center;align-items:flex-end;gap:26px' }, fig(dotGrid(3, 4, '#37b24d'), '12 is 3 × 4: not prime'), fig(dotGrid(1, 7, '#f59f00'), '7 is only 1 × 7: prime')),
+    el('p', { class: 'big' }, 'The first prime numbers: 2, 3, 5, 7, 11, 13, 17, 19, 23, 29. The number 1 is not counted as prime.'));
+  if (nums && nums.length) { card.append(el('h3', { style: 'margin-top:10px' }, 'The numbers in this puzzle')); nums.forEach(n => { const w = waysToMake(n), sq = w.find(x => x[0] === x[1]); card.append(el('p', { class: 'big', style: 'margin:4px 0' }, kind === 'square' ? (sq ? `${n} = ${sq[0]} × ${sq[0]}. A square number.` : `${n}: no number times itself makes ${n}. Not a square number.`) : n === 1 ? '1 is not counted as prime.' : w.length === 1 ? `${n} = 1 × ${n} and nothing else. Prime.` : `${n} = ` + w.slice(1).map(x => x[0] + ' × ' + x[1]).join(' = ') + '. Not prime.')); }); }
+  card.append(el('div', { class: 'row', style: 'justify-content:center;margin-top:12px' }, el('button', { class: 'pill g', id: 'explainOk', onclick: () => g.remove() }, 'Got it')));
+  g.append(card); g.onpointerdown = e => { if (e.target === g) g.remove(); }; document.body.append(g);
+}
 register({
-  id: 'sorter', name: 'Secret sorter', icon: 'sorter', group: 'Patterns', levels: { 1: ['Simple rules', 'Endings and sizes', 'Times tables', 'Trickier rules', 'Two things at once'], 2: ['Simple rules', 'Times tables', 'Trickier rules', 'Hard rules', 'Two things at once'] },
+  id: 'sorter', name: 'Secret sorter', icon: 'sorter', group: 'Patterns',
+  levels: (b, pl) => (b === 2 ? ['Simple rules', 'Times tables', 'Trickier rules', 'Hard rules', 'Two things at once'] : ['Simple rules', 'Endings and sizes', 'Times tables', 'Trickier rules', 'Two things at once']).concat(sortSpecial(b, pl) ? ['Prime and square numbers'] : []),
   start(ctx) {
-    const RULES = SORT_RULES(ctx.band);
+    const RULES = SORT_RULES(ctx.band, ctx.nl > 5);
     pRounds(ctx, 3, (page, lv, done) => {
       const pool = RULES[lv].concat(RULES[Math.max(0, lv - 1)]), rule = pick(RULES[lv]), others = sample(pool.filter(r => r !== rule), 3); let yes, no;
       for (let t = 0; t < 400; t++) { const nums = sample([...Array(60).keys()].map(i => i + 1), 30); yes = nums.filter(rule[1]).slice(0, 5); no = nums.filter(n => !rule[1](n)).slice(0, 5); if (yes.length === 5 && no.length === 5 && others.every(o => yes.some(n => !o[1](n)) || no.some(n => o[1](n)))) break; }
-      const bins = el('div', { class: 'row', style: 'justify-content:center;align-items:stretch;gap:20px' }), mk = (title, col) => { const list = el('div', { class: 'words', style: 'justify-content:center;min-height:90px' }); bins.append(el('div', { class: 'card', style: `flex:1;max-width:340px;margin:0;border-color:${col}` }, el('h3', {}, title), list)); return list; }, Y = mk('✓ Fits the rule', '#37b24d'), Nn = mk('✗ Does not fit', '#f03e3e');
-      const put = (n, mine) => (rule[1](n) ? Y : Nn).append(el('span', { style: mine ? 'background:#ffec99;color:#5c4400' : rule[1](n) ? '' : 'background:#ffe3e3;color:#c92a2a' }, String(n))); yes.forEach(n => put(n)); no.forEach(n => put(n)); window.__ans = rule[0];
-      page.append(el('h2', { class: 'bigq' }, 'The sorter has a secret rule.'), el('p', { class: 'sub' }, 'Look at which numbers it keeps and which it throws out.'), bins, el('h3', { style: 'margin:6px 0' }, 'What is the rule? It keeps the…'));
-      pChoices(page, shuffle([rule].concat(others)).map(r => r[0]), o => o === rule[0], done);
+      const bins = el('div', { class: 'row', style: 'justify-content:center;align-items:stretch;gap:20px' }), mk = (title, col) => { const list = el('div', { class: 'words', style: 'justify-content:center;align-items:flex-start;align-content:flex-start;min-height:90px' }); bins.append(el('div', { class: 'card', style: `flex:1;max-width:340px;margin:0;border-color:${col}` }, el('h3', {}, title), list)); return list; }, Y = mk('✓ Fits the rule', '#37b24d'), Nn = mk('✗ Does not fit', '#f03e3e');
+      const put = n => (rule[1](n) ? Y : Nn).append(el('span', { style: rule[1](n) ? '' : 'background:#ffe3e3;color:#c92a2a' }, String(n))); yes.forEach(put); no.forEach(put); window.__ans = rule[0];
+      const all = yes.concat(no).sort((x, y) => x - y), opts = shuffle([rule].concat(others)), kinds = [...new Set(opts.map(o => o[2]).filter(Boolean))];
+      page.append(el('h2', { class: 'bigq' }, 'The sorter has a secret rule.'), el('p', { class: 'sub' }, 'Look at which numbers it keeps and which it throws out.'), bins);
+      // any special word among the choices can be looked up before answering, worked through with this puzzle's own numbers
+      if (kinds.length) page.append(el('div', { class: 'row', style: 'justify-content:center;margin:10px 0 0' }, kinds.map(k => el('button', { class: 'pill b', 'data-explain': k, style: 'padding:6px 14px', onclick: () => sortExplain(k, all) }, k === 'prime' ? '❓ What is a prime number?' : '❓ What is a square number?'))));
+      page.append(el('h3', { style: 'margin:10px 0 6px' }, 'What is the rule? It keeps the…'));
+      pChoices(page, opts.map(r => r[0]), o => o === rule[0], ok => {
+        if (!ok || !rule[2]) return done(ok);
+        // a right answer on a special rule ends with the reason, number by number, and waits for the child
+        page.append(el('div', { class: 'card good', style: 'max-width:640px;margin-top:12px' }, el('h3', {}, 'Yes: ' + rule[0] + '.'), yes.slice().sort((x, y) => x - y).map(n => { const w = waysToMake(n), sq = w.find(x => x[0] === x[1]); return el('p', { class: 'big', style: 'margin:3px 0' }, rule[2] === 'square' ? `${n} = ${sq ? sq[0] + ' × ' + sq[0] : '?'}` : w.length === 1 && n > 1 ? `${n} = 1 × ${n} only` : `${n} = ` + (w.slice(1).map(x => x[0] + ' × ' + x[1]).join(' = ') || '1 × 1')); }),
+          el('div', { class: 'row', style: 'justify-content:center;margin-top:8px' }, el('button', { class: 'pill g', id: 'sortNext', onclick: () => done(true) }, 'Next ▶'))));
+        page.parentNode.scrollTop = page.parentNode.scrollHeight;
+      });
     });
   }
 });

@@ -118,10 +118,10 @@ register({
   start(ctx) {
     pRounds(ctx, 3, (page, lv, done) => {
       const pool = SORT_RULES[lv].concat(SORT_RULES[Math.max(0, lv - 1)]), rule = pick(SORT_RULES[lv]), others = sample(pool.filter(r => r !== rule), 3); let yes, no;
-      for (let t = 0; t < 400; t++) { const nums = sample([...Array(60).keys()].map(i => i + 1), 30); yes = nums.filter(rule[1]).slice(0, 4); no = nums.filter(n => !rule[1](n)).slice(0, 4); if (yes.length === 4 && no.length === 4 && others.every(o => yes.some(n => !o[1](n)) || no.some(n => o[1](n)))) break; }
+      for (let t = 0; t < 400; t++) { const nums = sample([...Array(60).keys()].map(i => i + 1), 30); yes = nums.filter(rule[1]).slice(0, 5); no = nums.filter(n => !rule[1](n)).slice(0, 5); if (yes.length === 5 && no.length === 5 && others.every(o => yes.some(n => !o[1](n)) || no.some(n => o[1](n)))) break; }
       const bins = el('div', { class: 'row', style: 'justify-content:center;align-items:stretch;gap:20px' }), mk = (title, col) => { const list = el('div', { class: 'words', style: 'justify-content:center;min-height:90px' }); bins.append(el('div', { class: 'card', style: `flex:1;max-width:340px;margin:0;border-color:${col}` }, el('h3', {}, title), list)); return list; }, Y = mk('✓ Fits the rule', '#37b24d'), Nn = mk('✗ Does not fit', '#f03e3e');
-      const put = (n, mine) => (rule[1](n) ? Y : Nn).append(el('span', { style: mine ? 'background:#ffec99;color:#5c4400' : rule[1](n) ? '' : 'background:#ffe3e3;color:#c92a2a' }, String(n))); yes.forEach(n => put(n)); no.forEach(n => put(n)); let tests = 0; window.__ans = rule[0];
-      page.append(el('h2', { class: 'bigq' }, 'The sorter has a secret rule.'), bins, el('div', { class: 'row', style: 'justify-content:center;margin:12px 0' }, el('button', { class: 'pill b', id: 'sortTest', onclick: async () => { if (tests >= 8) return toast('That is all your tests. Time to choose.', false); const v = await askInput('num', '', 2); if (v == null || v === '' || +v < 1) return; tests++; put(+v, true); } }, 'Test a number of your own')), el('h3', { style: 'margin:6px 0' }, 'What is the rule? It keeps the…'));
+      const put = (n, mine) => (rule[1](n) ? Y : Nn).append(el('span', { style: mine ? 'background:#ffec99;color:#5c4400' : rule[1](n) ? '' : 'background:#ffe3e3;color:#c92a2a' }, String(n))); yes.forEach(n => put(n)); no.forEach(n => put(n)); window.__ans = rule[0];
+      page.append(el('h2', { class: 'bigq' }, 'The sorter has a secret rule.'), el('p', { class: 'sub' }, 'Look at which numbers it keeps and which it throws out.'), bins, el('h3', { style: 'margin:6px 0' }, 'What is the rule? It keeps the…'));
       pChoices(page, shuffle([rule].concat(others)).map(r => r[0]), o => o === rule[0], done);
     });
   }

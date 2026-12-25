@@ -221,3 +221,6 @@ th{font-size:14px;color:#666}
 .phone .clue{font-size:20px}.phone .clue .e{font-size:40px}
 .phone table{font-size:14px;display:block;overflow-x:auto;white-space:nowrap}
 .phone .avPage{grid-template-columns:repeat(3,1fr)}
+
+#pad.keysOnly #padKeys .key{width:auto;height:76px;font-size:34px}
+.phone #pad.keysOnly #padKeys .key{width:auto;height:62px;font-size:28px}

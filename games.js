@@ -18,7 +18,7 @@ register({
       const line = sv('line', { x1, y1, x2, y2, stroke: '#dee2e6', 'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-dasharray': '2 10' });
       const hit = sv('line', { x1, y1, x2, y2, stroke: 'transparent', 'stroke-width': 34, 'stroke-linecap': 'round' });
       const e = { type, r, c, line }; edges.push(e); gLine.append(line); gHit.append(hit);
-      tap(hit, () => play(e, turn));
+      hit.setAttribute('data-edge', edges.length - 1); tap(hit, () => play(e, turn));
     }
     for (let r = 0; r <= Rr; r++) for (let c = 0; c < C; c++) addEdge('h', r, c);
     for (let r = 0; r < Rr; r++) for (let c = 0; c <= C; c++) addEdge('v', r, c);
@@ -75,7 +75,7 @@ register({
     const head = sv('circle', { r: Math.max(7, S * 0.3), fill: '#e8590c' });
     svg.append(sv('text', { x: X(ein) + S / 2, y: P - 14, 'text-anchor': 'middle', 'font-size': 34, text: '🟢' }), sv('text', { x: X(eout) + S / 2, y: Y(n) + 44, 'text-anchor': 'middle', 'font-size': 38, text: '⭐' }),
       trail, head, sv('path', { d, stroke: '#343a40', 'stroke-width': Math.max(3, S * 0.09), 'stroke-linecap': 'round', fill: 'none' }));
-    let path = [start], down = false, won = false;
+    let path = [start], down = false, won = false; window.__dbg = { open, n, start, goal, ctr: k => ctr(k) };
     const ctr = k => [X(k % n) + S / 2, Y(Math.floor(k / n)) + S / 2];
     function draw() { trail.setAttribute('points', [[X(ein) + S / 2, P - 6], ...path.map(ctr)].map(p => p.join(',')).join(' ')); const [x, y] = ctr(path[path.length - 1]); head.setAttribute('cx', x); head.setAttribute('cy', y); }
     function step(k) {
@@ -88,7 +88,7 @@ register({
     }
     function at(e) { const p = svgPt(svg, e), c = Math.floor((p.x - P) / S), r = Math.floor((p.y - P) / S); if (r < 0 || c < 0 || r >= n || c >= n) return; step(K(r, c)); }
     svg.addEventListener('pointerdown', e => { e.preventDefault(); down = true; at(e); });
-    svg.addEventListener('pointermove', e => { if (!down) return; (e.getCoalescedEvents ? e.getCoalescedEvents() : [e]).forEach(at); });
+    svg.addEventListener('pointermove', e => { if (!down) return; const list = e.getCoalescedEvents ? e.getCoalescedEvents() : []; (list.length ? list : [e]).forEach(at); });
     window.addEventListener('pointerup', () => down = false);
     draw(); ctx.status('Drag your finger from the green dot to the star. Go back along your path to undo.');
   }
@@ -113,7 +113,6 @@ function boggleGame(lang) {
     levels: { 1: ['4 × 4', '4 × 4, more words', '5 × 5', '5 × 5, more words', '5 × 5, lots of words'], 2: ['5 × 5, 4 letters', '5 × 5, more words', '5 × 5, lots of words', '5 × 5, longer words'] },
     start(ctx) {
       const D = bogData(lang), old = ctx.band === 2, N = old || ctx.level >= 2 ? 5 : 4, MIN = old ? 4 : 3, NN = N * N, target = old ? [4, 6, 9, 7][ctx.level] : [4, 6, 6, 9, 12][ctx.level], LONG = old && ctx.level === 3 ? 5 : MIN, g = new Array(NN).fill(null), DIRS = [[0, 1], [1, 0], [1, 1], [-1, 1]];
-      ctx.goal(target);
       let placed = 0, guard = 0;
       while (placed < (N === 4 ? 4 : 6) && guard++ < 6000) {
         const w = pick(D.kid); if (w.length < LONG || w.length > (N === 4 ? 5 : 6)) continue;
@@ -125,7 +124,9 @@ function boggleGame(lang) {
       for (let i = 0; i < NN; i++) if (!g[i]) g[i] = pick(FILL[lang]);
       const adj = (a, b) => a !== b && Math.abs(Math.floor(a / N) - Math.floor(b / N)) <= 1 && Math.abs(a % N - b % N) <= 1;
       const hidden = new Set();
-      (function solve() { const dfs = (i, s, used) => { if (!D.pre.has(s)) return; if (D.kidSet.has(s)) hidden.add(s); for (let j = 0; j < NN; j++) if (!used.includes(j) && adj(i, j)) dfs(j, s + g[j], used.concat(j)); }; for (let i = 0; i < NN; i++) dfs(i, g[i], [i]); })();
+      (function solve() { const dfs = (i, s, used) => { if (!D.pre.has(s)) return; if (s.length >= MIN && D.kidSet.has(s)) hidden.add(s); for (let j = 0; j < NN; j++) if (!used.includes(j) && adj(i, j)) dfs(j, s + g[j], used.concat(j)); }; for (let i = 0; i < NN; i++) dfs(i, g[i], [i]); })();
+      // never ask for more words than there are easy ones hiding on this board
+      const tgt = Math.max(2, Math.min(target, hidden.size)); ctx.goal(tgt); window.__dbg = { hidden, g, N, adj };
       const S = 130, P = 20, W = N * S + 2 * P, wrap = el('div', { class: 'split' }), left = el('div', { class: 'left' }), right = el('div', { class: 'right' });
       ctx.stage.append(wrap); wrap.append(left, right);
       const svg = sv('svg', { class: 'board', viewBox: `0 0 ${W} ${W}` }); left.append(svg);
@@ -143,14 +144,14 @@ function boggleGame(lang) {
         tiles.forEach((t, i) => { const on = sel.includes(i); t.setAttribute('fill', on ? '#d0bfff' : '#fff3bf'); t.setAttribute('stroke', on ? '#7048e8' : '#fab005'); });
         line.setAttribute('points', sel.map(i => ctr(i).join(',')).join(' ')); cur.textContent = sel.map(i => g[i]).join('').toUpperCase();
         const kidFound = [...found].filter(w => hidden.has(w)).length;
-        info.textContent = `${T.found}: ${found.size} / ${target}   ·   ${hidden.size} ${T.hide} (${kidFound} ✓)`;
+        info.textContent = `${T.found}: ${found.size} / ${tgt}   ·   ${hidden.size} ${T.hide} (${kidFound} ✓)`;
       }
       function submit() {
         const w = sel.map(i => g[i]).join('');
         if (!w) return;
         if (w.length < MIN) toast(T.min.replace('3', MIN), false);
         else if (found.has(w)) toast(T.dup, false);
-        else if (D.all.has(w)) { found.add(w); if (found.size <= target + 6) ctx.earn(1, { coins: Math.min(4, Math.max(1, w.length - 2)) }); list.prepend(el('span', { class: 'pop' }, w.toUpperCase())); toast(pick(CHEERS)); if (found.size === target) ctx.win(); }
+        else if (D.all.has(w)) { found.add(w); if (found.size <= tgt + 6) ctx.earn(1, { coins: Math.min(4, Math.max(1, w.length - 2)) }); list.prepend(el('span', { class: 'pop' }, w.toUpperCase())); toast(pick(CHEERS)); if (found.size === tgt) ctx.win(); }
         else { toast(T.no, false); shakeEl(svg); }
         sel = []; draw();
       }

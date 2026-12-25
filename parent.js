@@ -20,7 +20,7 @@ function setupScreen(h, done, P0) {
       P.length > 1 ? el('button', { class: 'pill s', onclick: () => confirmBox('Remove ' + (p.name || 'this player') + '?', 'Their coins and progress on this device are deleted.', 'Remove', 'Keep', y => { if (y) { p._gone = true; P.splice(i, 1); draw(); } }) }, 'Remove') : null)));
     card.append(el('div', { class: 'row', style: 'margin-top:12px' }, P.length < 6 ? el('button', { class: 'pill s', id: 'addPlayer', onclick: () => { P.push({ name: '', age: '', avatar: pick(AVATARS) }); draw(); } }, '+ Add another player') : null,
       el('button', { class: 'pill g', id: 'savePlayers', style: 'font-size:22px', onclick: () => {
-        const keep = P.filter(p => (p.name || '').trim()).map(p => ({ id: p.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: p.name.trim(), age: Math.max(3, +p.age || 7), avatar: p.avatar, band: p.band }));
+        const keep = P.filter(p => (p.name || '').trim()).map(p => ({ id: p.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: p.name.trim(), age: Math.max(3, +p.age || 7), avatar: p.avatar, band: p.band, hw: p.hw }));
         if (!keep.length) return toast('Type a name first.', false);
         savePlayers(keep); done ? done() : showHome();
       } }, 'Save')));
@@ -79,6 +79,7 @@ function showParent() {
     const sel = el('select', { 'data-band': i, onchange: e => { const P = players(); P[i].band = e.target.value === '' ? null : +e.target.value; store.set('g_players', P); redo(); } }, el('option', { value: '' }, 'By age (' + BAND[bandOf({ age: p.age })] + ')'), BAND.map((t, k) => el('option', { value: k }, t)));
     sel.value = p.band == null ? '' : String(p.band);
     card.append(el('div', { class: 'row', style: 'margin-top:8px' }, el('b', {}, 'Band'), sel, el('span', {}, 'Coins earned today: ' + (hist[today()] || 0))));
+    const hw = writesByHand(p); card.append(el('div', { class: 'row', style: 'margin-top:8px' }, el('b', {}, 'Writing answers by finger'), el('button', { class: 'pill ' + (hw ? 'g' : 's'), 'data-hw': i, style: 'padding:4px 14px', onclick: () => { const P = players(); P[i].hw = !hw; store.set('g_players', P); redo(); } }, hw ? 'On' : 'Off'), el('span', { class: 'sub' }, p.hw == null ? 'Set by age: on for 6 and under. Others use the number keys.' : 'Set by you.')));
     if (b > 0) { const n = store.get('chapN', 0); card.append(el('div', { class: 'row', style: 'margin-top:8px' }, el('b', {}, 'Algebra chapters passed: ' + n + ' of 12'), el('button', { class: 'pill w', style: 'padding:4px 12px', onclick: () => set('chapN', Math.max(0, n - 1)) }, 'Lock one'), el('button', { class: 'pill w', 'data-unlock': i, style: 'padding:4px 12px', onclick: () => set('chapN', Math.min(12, n + 1)) }, 'Unlock next'))); }
     const due = Facts.due('').length, slip = Facts.slipped().slice(0, 10);
     card.append(el('p', {}, el('b', {}, 'Revision: '), due + ' facts due. ', slip.length ? 'Slipped: ' + slip.map(k => k.replace(/^[a-z]+:/, '').replace('x', ' × ')).join(', ') : 'Nothing has slipped.'));

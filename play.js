@@ -35,20 +35,20 @@ register({
   start(ctx) {
     const n = [6, 8, 10][ctx.level], fleet = [[3, 2, 2], [4, 3, 2, 2], [5, 4, 3, 3, 2]][ctx.level];
     const place = () => { for (; ;) { const g = Array(n * n).fill(0); let ok = true; fleet.forEach((len, id) => { let done = false; for (let t = 0; t < 200 && !done; t++) { const h = Math.random() < 0.5, r = RI(0, h ? n - 1 : n - len), c = RI(0, h ? n - len : n - 1), cells = [...Array(len).keys()].map(k => (r + (h ? 0 : k)) * n + c + (h ? k : 0)); if (cells.every(q => !g[q])) { cells.forEach(q => g[q] = id + 1); done = true; } } if (!done) ok = false; }); if (ok) return g; } };
-    let mine = place(), theirs = place(); const shotAt = [Array(n * n).fill(0), Array(n * n).fill(0)], S = 620 / n, G = 60, P = 46, W = 2 * (n * S + P) + G + 20, Hh = n * S + P + 70, svg = board(ctx, W, Hh), sk = aiSkill('battleships'); let turn = 0, over = false, started = false; const hunt = [];
-    const ox = b => 10 + P + b * (n * S + P + G), left = (g, shots) => new Set(g.filter((v, i) => v && !shots[i])).size;
+    let mine = place(), theirs = place(); const shotAt = [Array(n * n).fill(0), Array(n * n).fill(0)], S = 620 / n, G = 60, P = 46, tall = innerHeight > innerWidth, W = tall ? n * S + P + 30 : 2 * (n * S + P) + G + 20, Hh = tall ? 2 * (n * S + P + 70) : n * S + P + 70, svg = board(ctx, W, Hh), sk = aiSkill('battleships'); let turn = 0, over = false, started = false; const hunt = [];
+    const ox = b => 10 + P + (tall ? 0 : b * (n * S + P + G)), oy = b => P + (tall ? b * (n * S + P + 70) : 0), left = (g, shots) => new Set(g.filter((v, i) => v && !shots[i])).size;
     function draw() {
       svg.innerHTML = '';
       [0, 1].forEach(b => {
-        const g = b ? mine : theirs, sh = shotAt[b]; svg.append(cellText(ox(b) + n * S / 2, Hh - 22, b ? 'Your ships' : 'Fire here: the hidden fleet', 30, '#495057'));
-        for (let k = 0; k < n; k++) svg.append(cellText(ox(b) + k * S + S / 2, P - 18, 'ABCDEFGHIJ'[k], 26, '#868e96'), cellText(ox(b) - 20, P + k * S + S / 2, k + 1, 26, '#868e96'));
+        const g = b ? mine : theirs, sh = shotAt[b]; svg.append(cellText(ox(b) + n * S / 2, oy(b) + n * S + 38, b ? 'Your ships' : 'Fire here: the hidden fleet', 30, '#495057'));
+        for (let k = 0; k < n; k++) svg.append(cellText(ox(b) + k * S + S / 2, oy(b) - 18, 'ABCDEFGHIJ'[k], 26, '#868e96'), cellText(ox(b) - 20, oy(b) + k * S + S / 2, k + 1, 26, '#868e96'));
         for (let i = 0; i < n * n; i++) {
-          const x = ox(b) + (i % n) * S, y = P + Math.floor(i / n) * S, hit = sh[i] && g[i], sunk = hit && !g.some((v, j) => v === g[i] && !sh[j]), rc = sv('rect', { x: x + 2, y: y + 2, width: S - 4, height: S - 4, rx: 8, fill: hit ? (sunk ? '#c92a2a' : '#ff8787') : sh[i] ? '#d0ebff' : b && g[i] ? '#868e96' : '#e7f5ff', stroke: '#74c0fc', 'stroke-width': 2, 'data-cell': b + '-' + i }); svg.append(rc);
+          const x = ox(b) + (i % n) * S, y = oy(b) + Math.floor(i / n) * S, hit = sh[i] && g[i], sunk = hit && !g.some((v, j) => v === g[i] && !sh[j]), rc = sv('rect', { x: x + 2, y: y + 2, width: S - 4, height: S - 4, rx: 8, fill: hit ? (sunk ? '#c92a2a' : '#ff8787') : sh[i] ? '#d0ebff' : b && g[i] ? '#868e96' : '#e7f5ff', stroke: '#74c0fc', 'stroke-width': 2, 'data-cell': b + '-' + i }); svg.append(rc);
           if (sh[i]) svg.append(cellText(x + S / 2, y + S / 2, g[i] ? '✕' : '•', S * 0.5, g[i] ? '#fff' : '#1c7ed6'));
           if (!b && !sh[i]) tap(rc, () => fire(i));
         }
       });
-      ctx.status(over ? '' : `Ships left to find: ${left(theirs, shotAt[0])}.  Your ships still afloat: ${left(mine, shotAt[1])}.  Tap a square in the left grid to fire.`);
+      ctx.status(over ? '' : `Ships left to find: ${left(theirs, shotAt[0])}.  Your ships still afloat: ${left(mine, shotAt[1])}.  Tap a square in the ${tall ? 'top' : 'left'} grid to fire.`);
       if (!started) $('#status').append(el('button', { class: 'pill s', onclick: () => { mine = place(); draw(); } }, 'Move my ships'));
     }
     function fire(i) {

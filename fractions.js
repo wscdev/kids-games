@@ -18,7 +18,7 @@ function shapeSVG(kind, n, d, cx, cy, w, o = {}) {
   if (kind === 'bar') { const h = o.h || 60; for (let i = 0; i < d; i++) add(sv('rect', { x: cx - w / 2 + i * w / d, y: cy - h / 2, width: w / d, height: h, ...st }), i); }
   else if (kind === 'grid') { const cols = d / 2, cw = Math.min(64, w / cols), ch = 52, x0 = cx - cols * cw / 2; for (let i = 0; i < d; i++) add(sv('rect', { x: x0 + (i % cols) * cw, y: cy - ch + Math.floor(i / cols) * ch, width: cw, height: ch, ...st }), i); }
   else { const r = o.r || 80; for (let i = 0; i < d; i++) { const a0 = -Math.PI / 2 + 2 * Math.PI * i / d, a1 = a0 + 2 * Math.PI / d; add(sv('path', { d: `M${cx} ${cy}L${cx + r * Math.cos(a0)} ${cy + r * Math.sin(a0)}A${r} ${r} 0 0 1 ${cx + r * Math.cos(a1)} ${cy + r * Math.sin(a1)}Z`, ...st }), i); } }
-  return { g, count: () => on.filter(Boolean).length };
+  return { g, parts, count: () => on.filter(Boolean).length };
 }
 function pickShape(lv) { const d = pick(DEN[lv]), n = RI(1, d - 1), kinds = ['bar']; if (d <= 8) kinds.push('pie'); if (d % 2 === 0 && d >= 4 && d <= 10) kinds.push('grid'); return { n, d, kind: pick(kinds) }; }
 function sixShapes(lv) { const out = [], seen = new Set(); while (out.length < 6) { const s = pickShape(lv), k = s.n + '/' + s.d; if (seen.has(k)) continue; seen.add(k); out.push(s); } return out; }
@@ -33,7 +33,7 @@ function cards(ctx, fn) {
 function mark(bg, ok) { bg.setAttribute('stroke', ok ? '#37b24d' : '#f03e3e'); bg.setAttribute('stroke-width', 8); }
 function inputBox(svg, x, y, w, h, kind, max) {
   const r = sv('rect', { x: x - w / 2, y: y - h / 2, width: w, height: h, rx: 12, fill: '#f3f0ff', stroke: '#7048e8', 'stroke-width': 4 }), t = sv('text', { x, y: y + h * 0.26, 'text-anchor': 'middle', 'font-size': h * 0.72, 'font-weight': 800, fill: '#5f3dc4' });
-  const o = { v: '' }, g = sv('g', {}, r, t); svg.append(g);
+  const o = { v: '' }, g = sv('g', {}, r, t); o.g = g; svg.append(g);
   tap(g, async () => { const v = await askInput(kind, o.v, max); if (v == null) return; o.v = v; t.textContent = v; });
   return o;
 }
@@ -52,6 +52,7 @@ register({
       const a = inputBox(svg, cx + 20, cy + 68, 76, 52, 'num', 2); svg.append(sv('line', { x1: cx - 24, x2: cx + 64, y1: cy + 99, y2: cy + 99, stroke: '#343a40', 'stroke-width': 4, 'stroke-linecap': 'round' }));
       const b = inputBox(svg, cx + 20, cy + 130, 76, 52, 'num', 2); return { s, a, b };
     });
+    window.__dbg = { cs };
     ctx.status(lv < 4 ? 'Count the parts. How many are coloured, out of how many? Tap a box to write. Then press Check.' : 'More than one whole! Count the coloured parts, and the parts in ONE shape. Then press Check.');
     ctx.setCheck(() => { let ok = 0; cs.forEach(c => { const g = +c.a.v === c.s.n && +c.b.v === c.s.d && c.a.v !== ''; if (g) ok++; if (c.a.v || c.b.v) mark(c.bg, g); }); ctx.grade(ok, 6 - ok); ok === 6 ? ctx.win() : toast(`${ok} of 6 right.`, ok > 0); });
   }
@@ -61,6 +62,7 @@ register({
   start(ctx) {
     const lv = flv(ctx), sh = lv < 4 ? sixShapes(lv) : shuffle([[1, 2, 4], [1, 2, 3], [1, 3, 2], [2, 3, 2], [1, 4, 2], [3, 4, 2], [1, 2, 5], [1, 3, 4], [2, 3, 4], [1, 2, 6], [1, 4, 3], [3, 4, 3]]).slice(0, 6).map(([n, d, m]) => ({ n, d, m, kind: 'bar' })); ctx.goal(6);
     const cs = cards(ctx, (svg, cx, cy, i) => { const s = sh[i], m = s.m || 1, shp = shapeSVG(s.kind, 0, s.d * m, cx, cy - 50, 250, { toggle: true, color: PAL[i] }); s.want = s.n * m; svg.append(shp.g, fracG(cx, cy + 92, s.n, s.d, 44)); return { s, shp }; });
+    window.__dbg = { cs };
     ctx.status(lv < 4 ? 'Tap the parts to colour them in. Tap again to rub out. Then press Check.' : 'The shape is cut into smaller parts. Colour the same amount as the fraction. Then press Check.');
     ctx.setCheck(() => { let ok = 0; cs.forEach(c => { const g = c.shp.count() === c.s.want; if (g) ok++; if (c.shp.count()) mark(c.bg, g); }); ctx.grade(ok, 6 - ok); ok === 6 ? ctx.win() : toast(`${ok} of 6 right.`, ok > 0); });
   }
@@ -82,8 +84,9 @@ register({
       const cx = 250 + (i % cols) * 500, cy = 105 + Math.floor(i / cols) * 210, bg = sv('rect', { x: cx - 238, y: cy - 92, width: 476, height: 184, rx: 22, fill: i % 2 ? '#e7f5ff' : '#fff9db', stroke: '#dee2e6', 'stroke-width': 4 });
       svg.append(bg, fracG(cx - (pics ? 62 : 90), cy, a[0], a[1], pics ? 34 : 44), fracG(cx + (pics ? 62 : 90), cy, b[0], b[1], pics ? 34 : 44)); if (pics) svg.append(shapeSVG('bar', a[0], a[1], cx - 160, cy, 130, { h: 44, color: '#74c0fc' }).g, shapeSVG('bar', b[0], b[1], cx + 160, cy, 130, { h: 44, color: '#ffa94d' }).g);
       const c = sv('circle', { cx, cy, r: 30, fill: '#fff', stroke: '#7048e8', 'stroke-width': 4 }), t = sv('text', { x: cx, y: cy + 13, 'text-anchor': 'middle', 'font-size': 38, 'font-weight': 800, fill: '#5f3dc4' }), o = { v: '', a, b, bg }, g = sv('g', {}, c, t);
-      svg.append(g); rows.push(o); tap(g, async () => { const v = await askInput('cmp', o.v); if (v == null) return; o.v = v; t.textContent = v; });
+      o.g = g; svg.append(g); rows.push(o); tap(g, async () => { const v = await askInput('cmp', o.v); if (v == null) return; o.v = v; t.textContent = v; });
     });
+    window.__dbg = { rows };
     ctx.status((pics ? 'Look at the pictures. ' : 'No pictures this time. ') + 'Tap each circle and write <, > or =. Then press Check.');
     ctx.setCheck(() => { let ok = 0; rows.forEach(o => { const d = fcmp(o.a, o.b), want = d > 0 ? '>' : d < 0 ? '<' : '=', g = o.v === want; if (g) ok++; if (o.v) mark(o.bg, g); }); ctx.grade(ok, NP - ok); ok === NP ? ctx.win() : toast(`${ok} of ${NP} right.`, ok > 0); });
   }
@@ -104,11 +107,12 @@ register({
       if (pairs.length < np) continue; let ok = true;
       for (let q = 0; q < v.length && ok; q++) { if (v[q]) continue; let done = false; for (let j = 0; j < 60 && !done; j++) { const d = pick(dens), x = [RI(1, d - 1), d]; if (nb(q).every(z => !v[z] || !fsum1(x, v[z]))) { v[q] = x; done = true; } } ok = done; }
       if (!ok) continue; let cnt = 0; for (let a = 0; a < v.length; a++) for (const b of nb(a)) if (a < b && fsum1(v[a], v[b])) cnt++;
-      if (cnt === np) break;
+      if (cnt === np) break; v = null;
     }
+    if (!v) return ctx.restart();
     const SX = 150, SY = 140, W = cols * SX + 40, Hh = rows * SY + 40, svg = board(ctx, W, Hh), gL = sv('g'), gC = sv('g'); svg.append(gL, gC);
     const xy = k => [20 + SX / 2 + (k % cols) * SX, 20 + SY / 2 + Math.floor(k / cols) * SY], circ = [], used = new Set(); let sel = [], found = 0, busy = false;
-    const show = () => ctx.status(`Found ${found} of ${np} pairs.  Tap two neighbours that add up to a whole.`);
+    const show = () => ctx.status(`Found ${found} of ${np} pairs.  Tap two neighbours that add up to a whole.`); window.__dbg = { pairs, gC };
     const paint = () => circ.forEach((c, k) => c.setAttribute('fill', sel.includes(k) ? '#ffec99' : '#fff'));
     v.forEach((f, k) => {
       const [x, y] = xy(k), c = sv('circle', { cx: x, cy: y, r: 52, fill: '#fff', stroke: '#ced4da', 'stroke-width': 3 }), g = sv('g', {}, c, fracG(x, y, f[0], f[1], 32)); circ.push(c); gC.append(g);
@@ -146,7 +150,7 @@ register({
     const mk = (f, i, isL) => {
       const cx = isL ? CL : CR, bg = sv('rect', { x: cx - HW, y: y(i) - 50, width: 2 * HW, height: 100, rx: 20, fill: '#fff', stroke: '#ced4da', 'stroke-width': 4 });
       const g = pics ? sv('g', {}, bg, shapeSVG('bar', f[0], f[1], isL ? cx - BO : cx + BO, y(i), BW, { h: 46, color: isL ? '#74c0fc' : '#ffa94d' }).g, fracG(isL ? cx + FO : cx - FO, y(i), f[0], f[1], 32)) : sv('g', {}, bg, fracG(cx, y(i), f[0], f[1], 36));
-      svg.append(g); const o = { f, bg, done: false, i }; (isL ? left : right).push(o);
+      svg.append(g); const o = { f, bg, done: false, i, g }; (isL ? left : right).push(o);
       tap(g, () => {
         if (o.done) return;
         if (isL) { sel = i; left.forEach(l => l.bg.setAttribute('fill', l.i === sel && !l.done ? '#ffec99' : '#fff')); return; }
@@ -159,7 +163,7 @@ register({
         } else { ctx.miss(); shakeEl(svg); toast('Not the same amount. Look at the pictures.', false); }
       });
     };
-    Lf.forEach((f, i) => mk(f, i, true)); order.forEach((o, i) => mk(Rt[o], i, false));
+    Lf.forEach((f, i) => mk(f, i, true)); order.forEach((o, i) => mk(Rt[o], i, false)); window.__dbg = { left, right };
     ctx.status('Tap a fraction on the left, then the one on the right that is the same amount.');
   }
 });
@@ -177,7 +181,7 @@ register({
     const circ = []; let my = [0], won = false;
     const paint = () => { line.setAttribute('points', my.map(k => xy(k).join(',')).join(' ')); circ.forEach((cc, k) => { cc.setAttribute('fill', my.includes(k) ? '#ffdeeb' : '#fff'); cc.setAttribute('stroke', k === my[my.length - 1] ? '#d6336c' : '#ced4da'); }); };
     v.forEach((n, k) => {
-      const [x, y] = xy(k), cc = sv('circle', { cx: x, cy: y, r: 56, fill: '#fff', stroke: '#ced4da', 'stroke-width': 4 }), sh = mixed && n < d ? reduce([n, d]) : [n, d], g = sv('g', {}, cc, fracG(x, y, sh[0], sh[1], 34)); circ.push(cc); svg.append(g);
+      const [x, y] = xy(k), cc = sv('circle', { cx: x, cy: y, r: 56, fill: '#fff', stroke: '#ced4da', 'stroke-width': 4 }), sh = mixed && n < d ? reduce([n, d]) : [n, d], g = sv('g', { 'data-k': k }, cc, fracG(x, y, sh[0], sh[1], 34)); circ.push(cc); svg.append(g);
       tap(g, () => {
         if (won) return; const last = my[my.length - 1];
         if (k === last && my.length > 1) my.pop();
@@ -187,7 +191,7 @@ register({
       });
     });
     svg.append(sv('text', { x: xy(0)[0], y: 24, 'text-anchor': 'middle', 'font-size': 22, 'font-weight': 800, fill: '#2f9e44', text: 'START' }), sv('text', { x: xy(cols * rows - 1)[0], y: Hh - 6, 'text-anchor': 'middle', 'font-size': 22, 'font-weight': 800, fill: '#d6336c', text: 'FINISH' }));
-    paint(); ctx.status(`Start at the top left. Tap the next step: right or down, but only onto a bigger fraction. Reach ${d}/${d}. Tap your last step to undo.`);
+    window.__dbg = { path }; paint(); ctx.status(`Start at the top left. Tap the next step: right or down, but only onto a bigger fraction. Reach ${d}/${d}. Tap your last step to undo.`);
   }
 });
 

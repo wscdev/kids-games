@@ -1,18 +1,18 @@
 # Puzzle Box design specification
 
-As of 2026-12-25. This is agreed design. Unless marked otherwise it is not built yet.
+As of 2026-12-25. This is the agreed design. Version 5 on `main` builds all of it, with the differences listed under "As built" at the end.
 
 ## Status
 
 | Item | State |
 | --- | --- |
 | Live site (GitHub Pages, `gh-pages` branch) | Version 2 |
-| `main` branch | Version 4 work in progress plus this design folder |
+| `main` branch | Version 5, complete, not yet published |
 | 30 profession avatars (`assets/avatars`) | Cut and ready |
 | 56 icons (`assets/icons`) | Cut and ready |
-| Splash animation (`design/splash-prototype.html`) | Working prototype |
-| Day and night look | Mock-ups in `design/mockups` |
-| Rules, levels and new games | Specified here, not built |
+| Splash animation | Built into the app |
+| Day and night look | Built |
+| Rules, levels and new games | Built and tested in a desktop browser; not yet tried on a real device |
 
 ## Players and setup
 
@@ -32,7 +32,7 @@ A child sees only the games and levels of their band. Parent mode can move a chi
 | 7 to 8 | Algebra first, then everything behind the unlock chain |
 | 9 and up | The same games, starting higher on the dial |
 
-The first time a game is opened, a placement round of about ten fast-climbing questions sets the starting difficulty. Algebra has a placement check that lets a child test out of chapters.
+Placement: the first three boards of any game move the dial a whole level each when they are done with no mistakes, so a strong child reaches the right level within three boards. There is no separate placement round, and algebra has no test-out; a parent can unlock chapters instead.
 
 ## Look and feel
 
@@ -120,7 +120,7 @@ Ages 7 and up. Algebra is the first, full-width tile. Add Triangles and Times Tr
 | 11 | Two letters and grid points (x, y) | Picture grid |
 | 12 | Stories into equations | Four in a row (coins) |
 
-Chapters 1 to 6 exist. Chapters 7 to 12 are to be written. Three algebra games open with the lesson that teaches them: Balance, Secret rule, Mystery number.
+All twelve chapters are written. Each has a lesson, five guided tries, practice on its own three-step dial, and a ten-question check. Three algebra games open with the chapter that teaches them: Balance (2), Mystery number (4), Secret rule (6).
 
 ## Games for ages 7 and up
 
@@ -152,16 +152,19 @@ Ages 7 and up. Mixed signs on one board; the child writes the sign and the equal
 
 ### Fractions
 
-Seven separate games behind one Fractions tile: Name it, Shade it, Compare, Make a whole, Fraction triangles, Find equals, Path. Not offered below age 6.
+Nine separate games behind one Fractions tile: Name it, Shade it, Compare, Make a whole, Fraction triangles, Find equals, Path, Part of a group, Number line. Not offered below age 7.
 
-| Level | Ages 7 to 8 | Ages 9 and up |
-| --- | --- | --- |
-| 1 | Halves to eighths, any shape | Equal fractions, compare unlike |
-| 2 | Up to twelfths; compare with same bottom or same top | Add and take away, same bottom |
-| 3 | Equal fractions | Add and take away, different bottoms |
-| 4 | Make a whole from mixed pieces | Simplify; mixed numbers |
-| 5 | Bigger than one; number line | Fraction of a number |
-| 6 | Fraction of a group, with pictures | |
+The first seven share one ladder. Ages 9 and up start one step higher.
+
+| Level | Ages 7 to 8 |
+| --- | --- |
+| 1 | Halves to quarters |
+| 2 | Up to eighths |
+| 3 | Up to tenths |
+| 4 | Up to twelfths |
+| 5 | The game's own stretch: bigger than one, equal amounts, different bottoms without pictures, mixed pieces, no pictures |
+
+Part of a group: one part with pictures, several parts with pictures, numbers only, bigger numbers. Number line: halves and quarters, up to eighths, up to twelfths, past one whole.
 
 ### Boggle, English and Spanish
 
@@ -267,19 +270,26 @@ Spoken instructions throughout. All on the dial. No clock.
 - Ignores locks and coin prices, so two-player games are always available.
 - App section: version, check for update, reload, edit players, clear learned handwriting.
 
-## Build plan
+## As built in version 5
 
-| Stage | Contents |
-| --- | --- |
-| 1 | Shell: setup for one or more players, avatar picker, day and night, splash, coins, age bands, dial, revision, quit rule, parent mode |
-| 2 | Existing games moved onto the new rules; triangles split in two; clock |
-| 3 | Algebra unlock chain and placement; Hexagons; Sum square; Number pyramids; Code breaker; Picture sums |
-| 4 | Pattern games; Cryptogram; Secret code |
-| 5 | Algebra chapters 7 to 12 and their unlocks |
+Differences from the design above.
+
+- **Handwriting.** Writing an answer with a finger is offered only to ages 6 and under. Older children get number keys. A parent can switch it on or off per child.
+- **Daily quest.** One board from each of three games: algebra (ages 7 and up) plus two open games that change each day. Finishing all three pays 10 coins.
+- **Cross sums shapes.** 2 x 2, a small cross, staircase, long staircase, ring. Full 3 x 3 blocks were dropped because they rarely have a single answer.
+- **Boggle.** The number of words asked for is never more than the number of easy words on the board.
+- **Quit fee.** Games that pay only at the end (Picture grid, Colour the map, Code breaker, Path) have no quit fee, because the fee needs a first right answer.
+- **Clock.** Offered after two clean boards at a level. It starts at 90% of the child's own middle time (80% of that for ages 9 and up), never under 8 seconds.
+- **Coin-priced games.** The opponent in Battleships and Four in a row gets a little stronger each time the child wins and a little weaker each time the child loses.
+- **Battleships on tall screens.** The two grids stack.
+- **Parent mode.** Nothing played in parent mode is recorded, including algebra progress marks.
+- **One line.** The "what do they have in common" question appears once the child has judged five drawings, and pays 5 coins once.
 
 ## Open points
 
 - Creature avatars and a younger-children avatar set are not made yet.
 - Voice for ages 5 to 6 uses the device's built-in voice; recorded clips are undecided.
-- Handwriting recognition was improved in version 4 but has not been tested on a real device.
-- Nothing here has been tried on a real iPad or Android phone.
+- Handwriting recognition has not been tested with a real finger on a real device.
+- Nothing here has been tried on a real iPad or Android phone. All testing was in desktop Chrome at iPad and phone screen sizes.
+- The spoken voice for ages 5 to 6 could not be tested.
+- The app icon on the home screen is still the version 2 icon.

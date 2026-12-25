@@ -91,9 +91,12 @@ function confirmBox(title, text, yes, no, cb) {
 const CFG = () => Object.assign({ fun1: 10, fun2: 20, mute: false }, store.get('g_cfg', {}));
 const players = () => store.get('g_players', []);
 const me = () => players()[App.player] || null;
+// writing answers by finger is for ages 6 and under; older children get the keys only, unless a parent turns writing on for them
+const writesByHand = p => { p = p || me(); if (!p) return false; if (p.hw != null) return !!p.hw; return (+p.age || 7) <= 6; };
 function bandOf(p) { p = p || me(); if (!p) return 1; if (p.band != null && p.band !== '') return +p.band; const a = +p.age || 7; return a <= 6 ? 0 : a <= 8 ? 1 : 2; }
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
 const live = () => App.player >= 0 && !App.parent;
+const keep = (k, v) => { if (live()) store.set(k, v); };   // progress marks are not written in parent mode
 const coins = () => store.get('coins', 0);
 function addCoins(n) {
   n = Math.round(n); if (!(n > 0) || !live()) return 0;
@@ -138,12 +141,13 @@ const shownLevel = g => Math.max(store.get('shown', {})[g.id] || 1, Math.floor(d
 const chapN = () => store.get('chapN', 0);
 function isOpen(g) { return App.parent || bandOf() === 0 || !g.chapter || g.chapter <= chapN(); }
 function passChapter(n) { if (!live() || n <= chapN()) return []; store.set('chapN', n); return App.games.filter(g => g.chapter === n && g.bands.includes(bandOf()) && !g.sub); }
-// ================= daily quest: three boards, one from each of three games
+// ================= daily quest: one board from each of three games
 function quest() {
   let q = store.get('quest', null);
   if (!q || q.d !== today()) {
     const b = bandOf(), open = App.games.filter(g => !g.fun && !g.sub && g.bands.includes(b) && isOpen(g)).map(g => g.id);
-    let ids = ['alg', 'addtri', 'timestri'].filter(i => open.includes(i)); ids = ids.concat(sample(open.filter(i => !ids.includes(i)), 3)).slice(0, 3);
+    // algebra every day for those who have it, plus two other open games that change from day to day
+    let ids = ['alg'].filter(i => open.includes(i)); ids = ids.concat(sample(open.filter(i => !ids.includes(i)), 3)).slice(0, 3);
     q = { d: today(), ids, done: [], paid: false }; store.set('quest', q);
   }
   return q;
@@ -260,6 +264,7 @@ function askInput(kind, cur = '', maxLen = 3) {
     $('#padDel').onpointerdown = e => { e.preventDefault(); clearTimeout(accT); val = single ? '' : val.slice(0, -1); fresh = false; show(); clear(); setAlt(null); };
     $('#padOk').onpointerdown = e => { e.preventDefault(); done(val); };
     pad.onpointerdown = e => { if (e.target === pad) done(null); };
+    const hw = writesByHand(); cv.style.display = hw ? 'block' : 'none'; $('#padHint').style.display = hw ? '' : 'none'; pad.classList.toggle('keysOnly', !hw);
     pad.hidden = false; show();
     const dpr = window.devicePixelRatio || 1, r = cv.getBoundingClientRect();
     cv.width = r.width * dpr; cv.height = r.height * dpr;

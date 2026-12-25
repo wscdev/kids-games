@@ -128,7 +128,7 @@ register({
     function lesson(i, k) {
       const I = CH[i], s = I.lesson[k], svg = sv('svg', { viewBox: '0 0 800 350', style: 'width:100%;max-height:34vh;background:#f8f9fa;border-radius:18px' });
       ctx.status(`${I.name}: step ${k + 1} of ${I.lesson.length}`);
-      const last = k === I.lesson.length - 1; if (last) store.set(key(i, 'L'), 1);
+      const last = k === I.lesson.length - 1; if (last) keep(key(i, 'L'), 1);
       page(el('div', { class: 'card' }, el('div', { class: 'row', style: 'justify-content:space-between' }, backPill(), el('h3', {}, I.name)),
         svg, el('p', { class: 'big cap', html: rich(s.t) }),
         el('div', { style: 'text-align:center;min-height:60px' }, [].concat(s.e || []).map(e => el('div', { class: 'fade', style: 'margin:6px 0' }, eqNode(e)))),
@@ -157,7 +157,7 @@ register({
             const v = inputs.map(o => o.v === '' ? NaN : +o.v); if (v.some(isNaN)) return toast('Write your answer in the box first.', false);
             const good = typeof t.a === 'function' ? t.a(v) : v.every((x, j) => x === t.a[j]);
             inputs.forEach(o => { o.b.classList.toggle('good', good); o.b.classList.toggle('bad', !good); });
-            if (good) { card.className = 'card good'; exp.hidden = false; toast(pick(CHEERS)); if (!ok) { ok = true; ctx.earn(1, { coins: 2 }); if (++solved === TR.length) { store.set(key(i, 'T'), 1); cheer('All done! Now try the practice.'); } } }
+            if (good) { card.className = 'card good'; exp.hidden = false; toast(pick(CHEERS)); if (!ok) { ok = true; ctx.earn(1, { coins: 2 }); if (++solved === TR.length) { keep(key(i, 'T'), 1); cheer('All done! Now try the practice.'); } } }
             else { ctx.miss(); card.className = 'card bad'; shakeEl(card); hint.hidden = false; if (++wrong >= 2) show.hidden = false; toast('Not yet. Read the hint and try again.', false); }
           } }, '✓ Check'), show));
         p.append(card);
@@ -191,7 +191,7 @@ register({
       p.append(sheet(I.name, probs, (ok, tot, blank, first, rows) => {
         if (ok > paid) { ctx.earn(ok - paid, { coins: lv }); paid = ok; }
         if (first && !blank) { const bad = tot - ok; for (let k = 0; k < bad; k++) ctx.miss(); if (live()) { const o = store.get('algp', {}); o[n] = Math.max(1, Math.min(3, lv + (ok === tot ? 1 : ok < tot / 2 ? -1 : 0))); store.set('algp', o); } }
-        if (ok === tot) { store.set(key(i, 'P'), 1); cheer(); } else if (!blank) toast(`${ok} right. Fix the red ones and check again.`, ok > tot / 2);
+        if (ok === tot) { keep(key(i, 'P'), 1); cheer(); } else if (!blank) toast(`${ok} right. Fix the red ones and check again.`, ok > tot / 2);
       }, hint));
     }
     // the check: ten questions, one go. Eight right first time passes the chapter
@@ -221,7 +221,7 @@ register({
       const p = page(el('div', { class: 'row', style: 'max-width:860px;margin:8px auto' }, backPill(), el('button', { class: 'pill', onclick: () => lightning(i) }, '🔄 New round')));
       p.append(sheet(`⚡ Lightning round, chapters 1 to ${n}`, probs, (ok, tot, blank) => {
         if (blank) return toast(`${blank} still empty. Have a go at them all!`, false); if (paid) return; paid = true; ctx.earn(ok, { coins: 2 });
-        const best = Math.max(ok, store.get(key(i, 'Z'), 0)); store.set(key(i, 'Z'), best); if (ok >= 8) cheer(ok === 10 ? 'Perfect score!' : 'Lightning fast!'); else toast(`${ok} out of 10. Try a new round to beat it.`, ok >= 5);
+        const best = Math.max(ok, store.get(key(i, 'Z'), 0)); keep(key(i, 'Z'), best); if (ok >= 8) cheer(ok === 10 ? 'Perfect score!' : 'Lightning fast!'); else toast(`${ok} out of 10. Try a new round to beat it.`, ok >= 5);
       }, null));
     }
     menu();

@@ -1,7 +1,7 @@
 'use strict';
 // ================= Dots and Boxes (two players, one iPad)
 register({
-  id: 'dots', name: 'Dots and Boxes', emoji: '🟦', color: '#1c7ed6', group: 'Play together', levels: ['4 × 4', '6 × 6', '8 × 8', '9 × 12', 'Chaos 8 × 8', 'Chaos 9 × 12'],
+  id: 'dots', name: 'Dots and Boxes', emoji: '🟦', color: '#1c7ed6', group: 'Fun games', fun: true, levels: ['4 × 4', '6 × 6', '8 × 8', '9 × 12', 'Chaos 8 × 8', 'Chaos 9 × 12'],
   start(ctx) {
     const big = ctx.level === 3 || ctx.level === 5, chaos = ctx.level >= 4, land = window.innerWidth > window.innerHeight, n0 = [4, 6, 8, 0, 8, 0][ctx.level];
     const C = big ? (land ? 12 : 9) : n0, Rr = big ? (land ? 9 : 12) : n0, S = 90, P = 50, W = C * S + 2 * P, Hh = Rr * S + 2 * P;
@@ -48,7 +48,7 @@ register({
 
 // ================= Labyrinth
 register({
-  id: 'maze', name: 'Labyrinth', emoji: '🌀', color: '#0ca678', group: 'Puzzles', levels: ['Small', 'Medium', 'Big', 'Huge'],
+  id: 'maze', name: 'Labyrinth', emoji: '🌀', color: '#0ca678', group: 'Fun games', fun: true, levels: ['Small', 'Medium', 'Big', 'Huge'],
   start(ctx) {
     const n = [8, 12, 17, 24][ctx.level], S = 760 / n, P = 60, W = 760 + 2 * P;
     const svg = board(ctx, W, W), K = (r, c) => r * n + c, open = new Map(), seen = new Set();
@@ -109,7 +109,7 @@ function boggleGame(lang) {
   const T = lang === 'en' ? { name: 'Boggle', min: '3 letters or more!', dup: 'Already found!', no: 'Not in my word list', found: 'Words found', hide: 'easy words are hiding here', tip: 'Drag across letters that touch. Or tap them one by one, then press Check.' }
     : { name: 'Boggle Español', min: '¡3 letras o más!', dup: '¡Ya la tienes!', no: 'No está en mi lista', found: 'Palabras', hide: 'palabras fáciles se esconden aquí', tip: 'Arrastra el dedo por letras que se tocan. O tócalas una a una y pulsa Check.' };
   return {
-    id: 'boggle_' + lang, name: T.name, emoji: lang === 'en' ? '🔤' : '🇪🇸', color: lang === 'en' ? '#e64980' : '#e8590c', group: 'Play together',
+    id: 'boggle_' + lang, name: T.name, emoji: lang === 'en' ? '🔤' : '🇪🇸', color: lang === 'en' ? '#e64980' : '#e8590c', group: 'Words', rates: [1],
     start(ctx) {
       const D = bogData(lang), N = 5, g = new Array(25).fill(null), DIRS = [[0, 1], [1, 0], [1, 1], [-1, 1]];
       let placed = 0, guard = 0;
@@ -148,7 +148,7 @@ function boggleGame(lang) {
         if (!w) return;
         if (w.length < 3) toast(T.min, false);
         else if (found.has(w)) toast(T.dup, false);
-        else if (D.all.has(w)) { found.add(w); score += w.length >= 5 ? 2 : 1; list.prepend(el('span', { class: 'pop' }, w.toUpperCase())); toast(pick(CHEERS)); if (found.size % 5 === 0) confetti(); }
+        else if (D.all.has(w)) { found.add(w); score += w.length >= 5 ? 2 : 1; ctx.earn(w.length >= 5 ? 2 : 1, { guard: false }); list.prepend(el('span', { class: 'pop' }, w.toUpperCase())); toast(pick(CHEERS)); if (found.size % 5 === 0) confetti(); }
         else { toast(T.no, false); shakeEl(svg); }
         sel = []; draw();
       }
@@ -214,9 +214,9 @@ function triangleUI(ctx, L, drawVal, what) {
         if (t && L.planted.includes(t) && !done.has(t)) {
           done.add(t); const col = PAL[found % PAL.length], pts = t.map(pos), cx = (pts[0][0] + pts[1][0] + pts[2][0]) / 3, cy = (pts[0][1] + pts[1][1] + pts[2][1]) / 3;
           gT.append(sv('polygon', { class: 'fade', points: pts.map(p => [cx + (p[0] - cx) * 1.55, cy + (p[1] - cy) * 1.55].join(',')).join(' '), fill: col, 'fill-opacity': .28, stroke: col, 'stroke-width': 9, 'stroke-linejoin': 'round' }));
-          t.forEach(z => circ[z].setAttribute('stroke', col)); found++; sel = []; paint(); show(); toast(pick(CHEERS));
+          t.forEach(z => circ[z].setAttribute('stroke', col)); found++; ctx.earn(1); sel = []; paint(); show(); toast(pick(CHEERS));
           if (found === L.planted.length) ctx.win('You found them all!');
-        } else { busy = true; shakeEl(svg); toast(t ? 'Those do not work. Try again!' : 'They must all touch each other.', false); setTimeout(() => { sel = []; busy = false; paint(); }, 450); }
+        } else { ctx.miss(ctx.game.name + ': ' + ctx.game.levels[ctx.level]); busy = true; shakeEl(svg); toast(t ? 'Those do not work. Try again!' : 'They must all touch each other.', false); setTimeout(() => { sel = []; busy = false; paint(); }, 450); }
       }
     });
   }
@@ -226,19 +226,22 @@ function triangleUI(ctx, L, drawVal, what) {
 const numText = (x, y, v) => sv('text', { x, y: y + 12, 'text-anchor': 'middle', 'font-size': 34, 'font-weight': 800, fill: '#343a40', text: v });
 function sumTriple(lo, hi) { for (; ;) { const s = RI(lo, hi), a = RI(5, s - 5); if (a % 10 && (s - a) % 10) return [a, s - a, s]; } }
 register({
-  id: 'tri', name: 'Number Triangles', emoji: '🔺', color: '#f59f00', group: 'Puzzles', levels: ['Add to 20', 'Add to 99', 'Times'],
+  id: 'tri', name: 'Number Triangles', emoji: '🔺', color: '#f59f00', group: 'Puzzles', levels: ['+ to 20', '+ to 99', '× 2 to 6', '× 2 to 9', '× 3 to 12', '× 2 to 20'], rates: [1, 2, 1, 2, 3, 4],
+  ageLevel: age => age <= 7 ? 0 : age <= 8 ? 2 : 3,
   start(ctx) {
-    const lv = ctx.level, k = 8, add = v => v[0] + v[1] === v[2] || v[0] + v[2] === v[1] || v[1] + v[2] === v[0], mul = v => v[0] * v[1] === v[2] || v[0] * v[2] === v[1] || v[1] * v[2] === v[0];
-    const mk = [i => { const s = RI(5, 20), a = RI(1, s - 1); return [a, s - a, s]; }, i => { const lo = 11 + Math.floor(89 * i / k); return sumTriple(lo, Math.min(99, lo + 10)); }, () => { const a = RI(2, 11), b = RI(2, 10); return [a, b, a * b]; }][lv];
-    const fill = [() => RI(1, 20), () => pick(sumTriple(11, 99)), () => Math.random() < 0.25 ? RI(12, 110) : pick([RI(2, 11), RI(2, 10), RI(2, 11) * RI(2, 10)])][lv];
-    const L = plantLattice(7, 6, k, mk, fill, lv === 2 ? mul : add);
+    const lv = ctx.level, k = PHONE ? 6 : 8, times = lv >= 2, add = v => v[0] + v[1] === v[2] || v[0] + v[2] === v[1] || v[1] + v[2] === v[0], mul = v => v[0] * v[1] === v[2] || v[0] * v[2] === v[1] || v[1] * v[2] === v[0];
+    const [lo, hi] = [[0, 0], [0, 0], [2, 6], [2, 9], [3, 12], [2, 20]][lv], used = new Set();
+    const prod = () => { for (let t = 0; t < 40; t++) { const a = RI(lo, hi), b = RI(lo, hi), key = Math.min(a, b) + 'x' + Math.max(a, b); if (!used.has(key)) { used.add(key); return [a, b, a * b]; } } const a = RI(lo, hi), b = RI(lo, hi); return [a, b, a * b]; };
+    const mk = lv === 0 ? () => { const s = RI(5, 20), a = RI(1, s - 1); return [a, s - a, s]; } : lv === 1 ? i => { const l = 11 + Math.floor(89 * i / k); return sumTriple(l, Math.min(99, l + 10)); } : () => { used.size > 30 && used.clear(); return prod(); };
+    const fill = lv === 0 ? () => RI(1, 20) : lv === 1 ? () => pick(sumTriple(11, 99)) : () => Math.random() < 0.25 ? RI(hi + 1, hi * hi) : pick([RI(lo, hi), RI(lo, hi), RI(lo, hi) * RI(lo, hi)]);
+    const L = plantLattice(PHONE ? 5 : 7, PHONE ? 8 : 6, k, i => { if (i === 0) used.clear(); return mk(i); }, fill, times ? mul : add);
     if (!L) return ctx.restart();
-    triangleUI(ctx, L, numText, lv === 2 ? 'numbers where two multiply to make the third' : 'numbers where two add up to the third');
+    triangleUI(ctx, L, numText, times ? 'numbers where two multiply to make the third' : 'numbers where two add up to the third');
   }
 });
 
 // ================= Equation Search
-function genEquations(n, big) {
+function genEquations(n, big, per) {
   const nb = k => { const r = Math.floor(k / n), c = k % n, o = []; if (c < n - 1) o.push(k + 1); if (r < n - 1) o.push(k + n); if (c > 0) o.push(k - 1); if (r > 0) o.push(k - n); return o; };
   const PATHS = [], BY = [], KEY = {}, DP = [];
   for (let m = 0; m < n * n; m++) { BY.push([]); }
@@ -251,7 +254,7 @@ function genEquations(n, big) {
   for (let attempt = 0; attempt < 400; attempt++) {
     const val = new Array(n * n).fill(null), planted = [], mine = new Set(); let ok = true;
     const bad = q => BY[q].some(p => !mine.has(p) && p.every(z => val[z] != null) && solv(val[p[0]], val[p[1]], val[p[2]]));
-    for (const kind of shuffle(['+', '+', '+', '−', '−', '−', '×', '×', '×'])) {
+    for (const kind of shuffle([].concat(...['+', '−', '×'].map(s => Array(per).fill(s))))) {
       let done = false;
       for (let t = 0; t < 300 && !done; t++) {
         const p = pick(DP); if (p.some(q => val[q] != null)) continue;
@@ -274,9 +277,9 @@ function genEquations(n, big) {
   return null;
 }
 register({
-  id: 'eq', name: 'Equation Search', emoji: '🔎', color: '#7048e8', group: 'Puzzles', levels: ['Small numbers', 'Big numbers'],
+  id: 'eq', name: 'Equation Search', emoji: '🔎', color: '#7048e8', group: 'Puzzles', levels: ['Small numbers', 'Big numbers'], rates: [2, 3],
   start(ctx) {
-    const n = 7, G = genEquations(n, ctx.level === 1); if (!G) return ctx.restart();
+    const n = PHONE ? 6 : 7, G = genEquations(n, ctx.level === 1, PHONE ? 2 : 3); if (!G) return ctx.restart();
     const S = 104, P = 62, W = (n - 1) * S + 2 * P, svg = board(ctx, W, W), xy = k => [P + (k % n) * S, P + Math.floor(k / n) * S];
     const gHi = sv('g'), gN = sv('g'), gC = sv('g'); svg.append(gHi, gN, gC);
     const circ = {}, ck = (a, b) => Math.min(a, b) + '|' + Math.max(a, b);
@@ -298,7 +301,7 @@ register({
       }
       let wrong = 0;
       for (const k in circ) { const o = circ[k]; if (!o.v) continue; const ok = good.has(o); if (!ok) wrong++; o.c.setAttribute('fill', ok ? '#d3f9d8' : '#ffe3e3'); o.c.setAttribute('stroke', ok ? '#37b24d' : '#f03e3e'); o.t.setAttribute('fill', ok ? '#2b8a3e' : '#c92a2a'); }
-      show(found);
+      ctx.grade(found, wrong); show(found);
       if (found === total && !wrong) ctx.win('Every equation found!'); else if (found && !wrong) toast(`${found} right! Keep going.`); else if (wrong) toast(`${found} right. Red ones need another look.`, false); else toast('Fill in some circles first.', false);
     });
     window.__dbg = { G, circ, ck, sig: G.val.join() };

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Puzzle Box splash</title>
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden}
+body{font-family:"Arial Rounded MT Bold","Avenir Next","Nunito","Poppins",system-ui,sans-serif;background:var(--bg);color:var(--ink);transition:background .3s}
+body.day{--bg:#f6efe2;--ink:#1f2a44;--chip:#fff;--edge:#d9cdb6;--go:#e85d3f;--goink:#fff;--line:#1f2a44;--sub:#6b7289;--goedge:#a53a22}
+body.night{--bg:#1a2140;--ink:#fff;--chip:#0d1226;--edge:#0b0f20;--go:#ffd24a;--goink:#10162b;--line:transparent;--sub:#aab2d5;--goedge:#0b0f20}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+.txt{position:fixed;text-align:center;opacity:0;transform:translateY(14px);transition:opacity .6s,transform .6s}
+.txt.in{opacity:1;transform:none}
+.txt{background:var(--bg);border-radius:32px;padding:30px 26px 34px;box-shadow:0 0 0 3px var(--edge)}
+@media (orientation:landscape){.txt{right:5vw;top:50%;width:min(42vw,480px);translate:0 -50%}}
+@media (orientation:portrait){.txt{left:8vw;right:8vw;top:8vh}}
+h1{font-size:min(6.6vw,84px);font-weight:900;letter-spacing:-1px;line-height:1}
+.ver{font-size:22px;font-weight:800;color:var(--sub);margin-top:10px}
+.status{margin-top:26px;font-size:min(22px,2.6vw);white-space:nowrap;font-weight:800;display:none;gap:10px;align-items:center;padding:8px 22px;border-radius:99px;background:var(--chip);box-shadow:0 3px 0 var(--edge)}
+.upd .status{display:inline-flex}
+.dot{width:14px;height:14px;border-radius:50%;background:#f5b400}
+.btn{display:block;margin:20px auto 0;width:100%;max-width:380px;line-height:1.2;-webkit-appearance:none;appearance:none;border-radius:22px;padding:18px;font:inherit;font-size:30px;font-weight:900;background:var(--go);color:var(--goink);border:3px solid var(--line);box-shadow:0 6px 0 var(--goedge)}
+.night .btn{box-shadow:0 0 24px rgba(255,210,74,.45)}
+.tri{display:inline-block;width:0;height:0;border-left:.62em solid currentColor;border-top:.4em solid transparent;border-bottom:.4em solid transparent;margin-left:.25em;vertical-align:-.04em}
+.btn.alt{background:var(--chip);color:var(--ink);box-shadow:0 6px 0 var(--edge);font-size:21px;padding:13px;display:none}
+.night .btn.alt{box-shadow:none;border:2px solid #4a5488}
+.upd .btn.alt{display:block}
+.demo{position:fixed;left:12px;top:12px;display:flex;gap:8px;z-index:5}
+.demo button{font:inherit;font-size:14px;font-weight:800;padding:8px 12px;border-radius:99px;border:0;background:var(--chip);color:var(--ink);box-shadow:0 2px 0 var(--edge)}
+</style></head>
+<body class="day">
+<canvas id="c"></canvas>
+<div class="txt" id="txt">
+  <h1>Puzzle Box</h1><div class="ver">Version 5</div>
+  <div class="status"><span class="dot"></span>Version 6 is ready</div>
+  <button class="btn" id="main">Start <i class=tri></i></button>
+  <button class="btn alt">Not now, just play <i class=tri></i></button>
+</div>
+<div class="demo"><button id="replay">↻ Replay</button><button id="mode">☀️ / 🌙</button><button id="upd">Update on/off</button></div>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+let W,H,D,S,BX,BY,t0,parts=[],raf;
+const INK='#1f2a44';
+const COLS=['#ff8a65','#4dd9c0','#ffd24a','#a79bff','#ff6f91','#5ec8ff','#9be15d','#ffffff'];
+const LET='ABCDEFGHKMNPQRSTWYZabdeghkmnprt'.split('');
+const NUM='0123456789'.split('');
+const SIGN=['+','−','×','÷','=','<','>','%','½','¼'];
+function symbols(n){const a=[];for(let i=0;i<n;i++){const r=i%10;a.push(r<4?pick(NUM):r<7?pick(LET):r<9?pick(SIGN):'x')}return a}
+const pick=a=>a[Math.random()*a.length|0], rnd=(a,b)=>a+Math.random()*(b-a);
+function size(){D=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*D;cv.height=H*D;
+  const land=W>H;S=Math.min(W,H)/820;            // scale: 1 on an iPad in landscape
+  BX=land?W*0.29:W*0.5;BY=land?H*0.66:H*0.70}
+function start(){cancelAnimationFrame(raf);size();parts=[];t0=performance.now();document.getElementById('txt').classList.remove('in');
+  const n=90,sy=symbols(n);
+  for(let i=0;i<n;i++){const a=(W>H?rnd(0.10,0.72):rnd(0.2,0.8))*Math.PI,sp=rnd(900,2000)*S,sz=rnd(44,78)*S;
+    parts.push({ch:sy[i],x:BX+rnd(-60,60)*S,y:BY+10*S,vx:Math.cos(a)*sp*(W>H?1.9:1.1),vy:-Math.sin(a)*sp,sz,
+      rot:rnd(-3,3),vr:rnd(-9,9),col:pick(COLS),round:Math.random()<.35,born:1.25+Math.random()*0.45,
+      ph:rnd(0,6.3),fq:rnd(1.2,2.4),amp:rnd(25,70)*S,floor:H-sz*0.5-rnd(0,34)*S,done:false,tw:rnd(0,6.3)})}
+  parts.sort((a,b)=>a.sz-b.sz);
+  setTimeout(()=>document.getElementById('txt').classList.add('in'),1900);
+  last=t0;raf=requestAnimationFrame(frame)}
+let last;
+function frame(now){const t=(now-t0)/1000,dt=Math.min((now-last)/1000,0.033);last=now;
+  g.setTransform(D,0,0,D,0,0);g.clearRect(0,0,W,H);
+  const night=document.body.classList.contains('night');
+  // glow behind the box once it opens
+  const open=Math.max(0,Math.min(1,(t-0.9)/0.35));
+  if(open>0){const gr=g.createRadialGradient(BX,BY-60*S,0,BX,BY-60*S,520*S);const c=night?'127,141,255':'255,210,74';
+    gr.addColorStop(0,`rgba(${c},${0.55*open})`);gr.addColorStop(1,`rgba(${c},0)`);g.fillStyle=gr;g.fillRect(0,0,W,H)}
+  boxBack(t,open);
+  let moving=false;
+  for(const p of parts){if(t<p.born)continue;
+    if(!p.done){moving=true;
+      p.vx-=p.vx*1.9*dt;p.vy-=p.vy*1.9*dt;p.vy+=330*S*dt;      // drag gives a slow floating fall
+      const sway=Math.cos((t+p.ph)*p.fq)*p.amp*(p.vy>0?1:0.2);
+      p.x+=(p.vx+sway)*dt;p.y+=p.vy*dt;
+      p.vr-=p.vr*1.2*dt;p.rot+=p.vr*dt+(p.vy>0?Math.cos((t+p.ph)*p.fq)*0.9*dt:0);
+      if(p.x<p.sz/2){p.x=p.sz/2;p.vx=Math.abs(p.vx)*.5}if(p.x>W-p.sz/2){p.x=W-p.sz/2;p.vx=-Math.abs(p.vx)*.5}
+      if(p.y>=p.floor&&p.vy>0){p.y=p.floor;p.done=true;p.rot=Math.round(p.rot/(Math.PI/2))*(Math.PI/2)+rnd(-.22,.22)}}
+    tile(p,night)}
+  boxFront(t,open);
+  if(moving||t<2.5)raf=requestAnimationFrame(frame)}
+function tile(p,night){const h=p.sz/2;g.save();g.translate(p.x,p.y);g.rotate(p.rot);
+  const flut=p.done?1:0.78+0.22*Math.abs(Math.cos(p.tw+p.y/90));g.scale(1,flut);
+  const path=()=>{g.beginPath();if(p.round)g.arc(0,0,h,0,6.3);else g.roundRect(-h,-h,p.sz,p.sz,p.sz*.24)};
+  g.save();g.translate(0,5*S);g.globalAlpha=.35;g.fillStyle=night?'#0b0f20':'#b9ab8d';path();g.fill();g.restore();
+  g.fillStyle=p.col;path();g.fill();g.lineWidth=3.5*S;g.strokeStyle=INK;g.stroke();
+  g.fillStyle=INK;g.textAlign='center';g.textBaseline='middle';
+  g.font=(p.ch==='x'?'italic ':'')+`900 ${p.sz*.64}px "Arial Rounded MT Bold","Avenir Next",Arial,sans-serif`;
+  g.fillText(p.ch,0,p.sz*.04);g.restore()}
+function poly(pts,fill){g.beginPath();pts.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();g.fillStyle=fill;g.fill();g.stroke()}
+// A real 3D box, seen from above its front-left corner, so every edge agrees with every other.
+const TH=0.60,PH=0.50,cT=Math.cos(TH),sT=Math.sin(TH),cP=Math.cos(PH),sP=Math.sin(PH);
+const BA=100,BB=100,BH=128;                       // half width, half depth, height
+const P3=(x,y,z)=>[x*cT+z*sT,-y*cP+(-x*sT+z*cT)*sP];
+function flap(p1,p2,n,len,ang){const c=Math.cos(ang),sn=Math.sin(ang);
+  const tip=q=>P3(q[0]-n[0]*c*len,q[1]+sn*len,q[2]-n[1]*c*len);
+  return [P3(...p1),P3(...p2),tip(p2),tip(p1)]}
+function boxSetup(t,open){const sh=t>0.25&&t<0.9?Math.sin(t*46)*5*S:0,pop=open>0&&open<1?-12*S*Math.sin(open*Math.PI):0,k=S*1.25;
+  g.translate(BX+sh,BY+pop+BH*cP*k);g.rotate(sh*0.006);g.scale(k,k);g.lineWidth=5;g.lineJoin='round';g.strokeStyle=INK}
+function flaps(open,which){const e=open*open*(3-2*open),a=BA,b=BB,h=BH;
+  const A1=e*2.5,A2=e*2.3;                         // 0 = shut flat, about 3.7 = folded outwards and down
+  const F={back:[[-a,h,-b],[a,h,-b],[0,-1],b*.98,A2,'#f3bd7e'],right:[[a,h,-b],[a,h,b],[1,0],a*.98,A1,'#edb06c'],
+           front:[[a,h,b],[-a,h,b],[0,1],b*.98,A2,'#f6c88f'],left:[[-a,h,b],[-a,h,-b],[-1,0],a*.98,A1,'#f3bd7e']};
+  for(const n of which){const f=F[n];poly(flap(f[0],f[1],f[2],f[3],f[4]),f[5])}}
+function boxBack(t,open){g.save();boxSetup(t,open);const a=BA,b=BB,h=BH;
+  if(open>0.5)flaps(open,['back','right']);
+  poly([P3(-a,h,-b),P3(a,h,-b),P3(a,0,-b),P3(-a,0,-b)],'#8a5424');     // inside of the back wall
+  poly([P3(a,h,-b),P3(a,h,b),P3(a,0,b),P3(a,0,-b)],'#774618');         // inside of the right wall
+  g.restore()}
+function boxFront(t,open){g.save();boxSetup(t,open);const a=BA,b=BB,h=BH;
+  poly([P3(-a,h,-b),P3(-a,h,b),P3(-a,0,b),P3(-a,0,-b)],'#c97f3c');     // left face
+  poly([P3(-a,h,b),P3(a,h,b),P3(a,0,b),P3(-a,0,b)],'#e9a15b');         // front face
+  const c=P3(0,h*.5,b);g.save();g.transform(cT,-sT*sP,0,cP,c[0],c[1]);
+  g.fillStyle=INK;g.font='900 78px "Arial Rounded MT Bold",Arial,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('?',0,4);g.restore();
+  if(open>0.5)flaps(open,['front','left']);else flaps(open,['back','front','right','left']);
+  g.restore()}
+document.getElementById('replay').onclick=start;
+document.getElementById('mode').onclick=()=>{document.body.classList.toggle('night');document.body.classList.toggle('day');if(!parts.some(p=>!p.done))frame(performance.now())};
+document.getElementById('upd').onclick=()=>{const x=document.getElementById('txt');x.classList.toggle('upd');document.getElementById('main').innerHTML=x.classList.contains('upd')?'Update now':'Start <i class=tri></i>'};
+cv.addEventListener('pointerdown',start);
+addEventListener('resize',start);
+if(matchMedia('(prefers-color-scheme: dark)').matches){document.body.className='night'}
+start();
+</script>
+</body></html>

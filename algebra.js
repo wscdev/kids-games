@@ -191,6 +191,7 @@ function makeTries(i) {
 // ---------- views
 register({
   id: 'algebra', name: 'Algebra Book', emoji: '📘', color: '#5f3dc4', group: 'Algebra', noNew: true,
+  rateMap: { try: 2, A: 1, B: 2, C: 3, Z: 10 }, rateNames: { try: 'hint puzzle', A: 'Practice A', B: 'Practice B and lightning', C: 'Practice C', Z: 'bonus for 8+ in a lightning round' },
   start(ctx) {
     const st = ctx.stage, key = (i, part) => `alg_${i}_${part}`;
     function page(...kids) { clearInterval(lessonTimer); st.innerHTML = ''; ctx.setCheck(null); const p = el('div', { class: 'page' }, kids); st.append(p); st.scrollTop = 0; return p; }
@@ -208,13 +209,13 @@ register({
       });
     }
     function lesson(i, k) {
-      const I = IDEAS[i], s = I.lesson[k], svg = sv('svg', { viewBox: '0 0 800 350', style: 'width:100%;max-height:44vh;background:#f8f9fa;border-radius:18px' });
+      const I = IDEAS[i], s = I.lesson[k], svg = sv('svg', { viewBox: '0 0 800 350', style: 'width:100%;max-height:34vh;background:#f8f9fa;border-radius:18px' });
       ctx.status(`${I.name}: step ${k + 1} of ${I.lesson.length}`);
       const last = k === I.lesson.length - 1; if (last) store.set(key(i, 'L'), 1);
       page(el('div', { class: 'card' }, el('div', { class: 'row', style: 'justify-content:space-between' }, backPill(), el('h3', {}, `${I.emoji} ${I.name}`)),
-        svg, el('p', { class: 'big', style: 'font-size:27px;min-height:80px', html: rich(s.t) }),
+        svg, el('p', { class: 'big cap', html: rich(s.t) }),
         el('div', { style: 'text-align:center;min-height:60px' }, [].concat(s.e || []).map(e => el('div', { class: 'fade', style: 'margin:6px 0' }, eqNode(e)))),
-        el('div', { class: 'row', style: 'justify-content:space-between;margin-top:10px' },
+        el('div', { class: 'row navrow', style: 'justify-content:space-between' },
           k > 0 ? el('button', { class: 'pill s', onclick: () => lesson(i, k - 1) }, '◀ Back') : el('span'),
           last ? el('button', { class: 'pill o', onclick: () => tries(i) }, '💡 Now you try!') : el('button', { class: 'pill b', style: 'font-size:22px;padding:12px 26px', onclick: () => lesson(i, k + 1) }, 'Next ▶'))));
       s.s(svg);
@@ -239,8 +240,8 @@ register({
             const v = inputs.map(o => o.v === '' ? NaN : +o.v); if (v.some(isNaN)) return toast('Write your answer in the box first.', false);
             const good = typeof t.a === 'function' ? t.a(v) : v.every((x, j) => x === t.a[j]);
             inputs.forEach(o => { o.b.classList.toggle('good', good); o.b.classList.toggle('bad', !good); });
-            if (good) { card.className = 'card good'; exp.hidden = false; toast(pick(CHEERS)); if (!ok) { ok = true; if (++solved === 5) { store.set(key(i, 'T'), 1); ctx.win('All five! Now try Practice A.'); } } }
-            else { card.className = 'card bad'; shakeEl(card); hint.hidden = false; if (++wrong >= 2) show.hidden = false; toast('Not yet. Read the hint and try again.', false); }
+            if (good) { card.className = 'card good'; exp.hidden = false; toast(pick(CHEERS)); if (!ok) { ok = true; ctx.earn(1, { rate: 'try', guard: false }); if (++solved === 5) { store.set(key(i, 'T'), 1); ctx.win('All five! Now try Practice A.'); } } }
+            else { track('algebra', 'wrong'); trackMiss('Algebra: ' + I.name); card.className = 'card bad'; shakeEl(card); hint.hidden = false; if (++wrong >= 2) show.hidden = false; toast('Not yet. Read the hint and try again.', false); }
           } }, '✓ Check'), show));
         p.append(card);
       });
@@ -268,7 +269,7 @@ register({
       const hint = el('div', { class: 'hint', hidden: true }, '💡 ' + I.hint);
       const p = page(el('div', { class: 'row', style: 'max-width:860px;margin:8px auto' }, backPill(), el('button', { class: 'pill o', onclick: () => hint.hidden = !hint.hidden }, '💡 Hint'), el('button', { class: 'pill', onclick: () => practice(i, lv) }, '🔄 New problems'),
         lv < 2 ? el('button', { class: 'pill g', onclick: () => practice(i, lv + 1) }, 'Practice ' + 'ABC'[lv + 1] + ' ▶') : el('button', { class: 'pill p', onclick: () => lightning(i) }, '⚡ Lightning round')));
-      p.append(sheet(`${I.emoji} ${I.name}`, probs, (ok, n, blank) => { if (ok === n) { store.set(key(i, 'P' + lv), 1); ctx.win(); } else toast(`${ok} right. Fix the red ones and check again.`, ok > n / 2); }, hint));
+      p.append(sheet(`${I.emoji} ${I.name}`, probs, (ok, n, blank) => { if (!probs.paid) { probs.paid = true; ctx.earn(ok, { rate: V, guard: false }); const bad = n - ok - blank; if (bad > 0) { track('algebra', 'wrong', bad); trackMiss('Algebra: ' + I.name, bad); } } if (ok === n) { store.set(key(i, 'P' + lv), 1); ctx.win(); } else toast(`${ok} right. Fix the red ones and check again.`, ok > n / 2); }, hint));
       if (idea > 1) { const old = mixedProblems(idea - 1, 3); p.append(sheet('🔁 Remember these?', old, () => { }, null)); const main = p.querySelectorAll('.card')[0]; ctx.setCheck(() => p.querySelectorAll('.card .pill.g').forEach(b => { if (b.textContent.includes('Check my')) b.click(); })); }
     }
     function lightning(i) {
@@ -278,6 +279,7 @@ register({
       const p = page(el('div', { class: 'row', style: 'max-width:860px;margin:8px auto' }, backPill(), el('button', { class: 'pill', onclick: () => lightning(i) }, '🔄 New round')));
       p.append(sheet(`⚡ Lightning round ${idea}`, probs, (ok, n, blank) => {
         if (blank) return toast(`${blank} still empty. Have a go at them all!`, false);
+        if (!probs.paid) { probs.paid = true; ctx.earn(ok, { rate: 'B', guard: false }); if (10 - ok > 0) track('algebra', 'wrong', 10 - ok); if (ok >= 8) ctx.earn(1, { rate: 'Z', guard: false }); }
         const best = Math.max(ok, store.get(key(i, 'Z'), 0)); store.set(key(i, 'Z'), best); msg.hidden = false; msg.innerHTML = '';
         msg.className = 'card ' + (ok >= 8 ? 'good' : ''); msg.append(el('h3', {}, `${ok} out of 10`), el('p', { class: 'big' }, ok >= 8 ? (i < 5 ? 'You are ready for the next idea!' : 'You have finished the whole book. Algebra Star!') : 'Good try. Do a bit more practice, then take a new round and beat your score.'),
           el('div', { class: 'row' }, ok >= 8 && i < 5 ? el('button', { class: 'pill b', onclick: () => lesson(i + 1, 0) }, `▶ Idea ${i + 2}: ${IDEAS[i + 1].name}`) : null, el('button', { class: 'pill g', onclick: () => practice(i, 1) }, '✏️ More practice'), el('button', { class: 'pill p', onclick: () => lightning(i) }, '⚡ New round')));

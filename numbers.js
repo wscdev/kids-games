@@ -64,7 +64,7 @@ function triangleUI(ctx, L, drawVal, what) {
       if (sel.length === 3) {
         const t = L.tris.find(t => sel.every(z => t.includes(z)));
         if (t && L.planted.includes(t) && !done.has(t)) { mark(t); sel = []; paint(); }
-        else { ctx.miss(); busy = true; shakeEl(svg); toast(t ? 'Those do not work. Try again!' : 'They must all touch each other.', false); setTimeout(() => { sel = []; busy = false; paint(); }, 450); }
+        else { ctx.miss(); busy = true; shakeEl(svg); toast(t ? 'Those do not work. Try again!' : 'They must all touch each other.', false); ctx.after(() => { sel = []; busy = false; paint(); }, 450); }
       }
     });
   }

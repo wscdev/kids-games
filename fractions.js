@@ -119,7 +119,7 @@ register({
           const col = PAL[found % PAL.length], [x1, y1] = xy(a), [x2, y2] = xy(b); used.add(a); used.add(b); found++;
           gL.append(sv('rect', { class: 'fade', x: Math.min(x1, x2) - 62, y: Math.min(y1, y2) - 62, width: Math.abs(x1 - x2) + 124, height: Math.abs(y1 - y2) + 124, rx: 62, fill: col, 'fill-opacity': .3, stroke: col, 'stroke-width': 7 }));
           ctx.earn(1); sel = []; paint(); show(); toast(pick(CHEERS)); if (found === np) ctx.win('All the wholes!');
-        } else { ctx.miss(); busy = true; shakeEl(svg); toast(nb(a).includes(b) ? 'Those do not make a whole.' : 'They must be next to each other.', false); setTimeout(() => { sel = []; busy = false; paint(); }, 450); }
+        } else { ctx.miss(); busy = true; shakeEl(svg); toast(nb(a).includes(b) ? 'Those do not make a whole.' : 'They must be next to each other.', false); ctx.after(() => { sel = []; busy = false; paint(); }, 450); }
       });
     });
     show();
@@ -194,7 +194,7 @@ register({
 // ---- two more fraction games: a fraction of a group, and the number line
 function fracRounds(ctx, N, make) {
   const page = el('div', { class: 'page kid' }); ctx.stage.append(page); ctx.goal(N); let i = 0, tries = 0;
-  function next() { page.innerHTML = ''; tries = 0; if (i === N) return ctx.win(); ctx.status(`Question ${i + 1} of ${N}`); make(page, i, ok => { if (ok) { if (tries === 0) ctx.earn(1); else ctx.got++; i++; toast(pick(CHEERS)); setTimeout(next, 700); } else { tries++; ctx.miss(); toast('Not quite. Try again!', false); } }); }
+  function next() { page.innerHTML = ''; tries = 0; let fin = false; if (i === N) return ctx.win(); ctx.status(`Question ${i + 1} of ${N}`); make(page, i, ok => { if (fin) return; if (ok) { fin = true; if (tries === 0) ctx.earn(1); else ctx.got++; i++; toast(pick(CHEERS)); ctx.after(next, 700); } else { tries++; ctx.miss(); toast('Not quite. Try again!', false); } }); }
   next();
 }
 register({

@@ -17,7 +17,7 @@ function choices(ctx, page, opts, answer, next, o = {}) {
   opts.forEach(v => {
     const b = el('button', { class: 'choice' + (o.small ? ' sm' : '') }, String(v));
     b.onclick = () => {
-      if (v === answer) { b.classList.add('good'); if (first) ctx.earn(1, { key: o.key, l: o.l }); else ctx.got++; row.querySelectorAll('button').forEach(x => x.disabled = true); speak(o.yes || pick(YES)); setTimeout(next, 1300); }
+      if (v === answer) { b.classList.add('good'); if (first) ctx.earn(1, { key: o.key, l: o.l }); else ctx.got++; row.querySelectorAll('button').forEach(x => x.disabled = true); speak(o.yes || pick(YES)); ctx.after(next, 1300); }
       else { b.classList.add('bad'); b.disabled = true; if (first) ctx.miss(o.key); first = false; shakeEl(row); speak('Try again'); }
     };
     row.append(b);
@@ -51,7 +51,7 @@ register({
           tap(g, () => {
             if (g.dataset.done) return; g.dataset.done = 1; c++; speak(c);
             g.append(sv('circle', { class: 'pop', cx: x + 26, cy: y - 26, r: 17, fill: '#7048e8' }), sv('text', { class: 'pop', x: x + 26, y: y - 19, 'text-anchor': 'middle', 'font-size': 22, 'font-weight': 800, fill: '#fff', text: c }));
-            if (c === n) setTimeout(() => { q.textContent = 'How many?'; ctx.say('How many are there?'); ctx.status(`Question ${i} of 5`); choices(ctx, page, near(n, 1, max, 3), n, next, { yes: `Yes! ${n}`, key: 'count:to ' + max, l: lvl }); }, 700);
+            if (c === n) ctx.after(() => { q.textContent = 'How many?'; ctx.say('How many are there?'); ctx.status(`Question ${i} of 5`); choices(ctx, page, near(n, 1, max, 3), n, next, { yes: `Yes! ${n}`, key: 'count:to ' + max, l: lvl }); }, 700);
           });
         });
       } else if (type === 1) {
@@ -85,11 +85,11 @@ register({
       drawFrames(svg, 2); window.__ans = ans;
       for (let k = 0; k < a + b; k++) { const [x, y] = framePos(k), d = sv('g', {}, sv('circle', { cx: x, cy: y, r: 32, fill: k < a ? '#fa5252' : '#339af0' })); svg.append(d); dots.push([d, x, y]); }
       const inputs = [], eq = eqNode(lvl === 3 ? `${a} + [] = ${a + b}` : lvl === 4 ? `${a + b} − ${a} = []` : `${a} + ${b} = []`, inputs), o = inputs[0]; eq.style.fontSize = PHONE ? '44px' : '64px';
-      const countAll = () => { if (busy) return; busy = true; svg.querySelectorAll('.cnt').forEach(n => n.remove()); dots.forEach(([d, x, y], k) => setTimeout(() => { d.append(sv('text', { class: 'cnt pop', x, y: y + 12, 'text-anchor': 'middle', 'font-size': 34, 'font-weight': 800, fill: '#fff', text: k + 1 })); speak(k + 1); if (k === dots.length - 1) busy = false; }, 650 * k)); if (!dots.length) { busy = false; speak('zero'); } };
+      const countAll = () => { if (busy) return; busy = true; svg.querySelectorAll('.cnt').forEach(n => n.remove()); dots.forEach(([d, x, y], k) => ctx.after(() => { d.append(sv('text', { class: 'cnt pop', x, y: y + 12, 'text-anchor': 'middle', 'font-size': 34, 'font-weight': 800, fill: '#fff', text: k + 1 })); speak(k + 1); if (k === dots.length - 1) busy = false; }, 650 * k)); if (!dots.length) { busy = false; speak('zero'); } };
       o.b.onclick = async () => {
         const v = await askInput('num', '', 2); if (v == null || v === '') return; o.v = v; o.b.textContent = v;
-        if (+v === ans) { o.b.className = 'bx in good'; if (first) ctx.earn(1, { key, l: lvl }); else ctx.got++; speak(lvl === 4 ? `${a + b} take away ${a} is ${b}` : `${a} plus ${b} is ${a + b}`); setTimeout(next, 1900); }
-        else { o.b.className = 'bx in bad'; if (first) ctx.miss(key); first = false; shakeEl(eq); speak('Let us count them.'); setTimeout(() => { countAll(); o.b.textContent = ''; o.v = ''; o.b.className = 'bx in'; }, 900); }
+        if (+v === ans) { o.b.className = 'bx in good'; if (first) ctx.earn(1, { key, l: lvl }); else ctx.got++; speak(lvl === 4 ? `${a + b} take away ${a} is ${b}` : `${a} plus ${b} is ${a + b}`); ctx.after(next, 1900); }
+        else { o.b.className = 'bx in bad'; if (first) ctx.miss(key); first = false; shakeEl(eq); speak('Let us count them.'); ctx.after(() => { countAll(); o.b.textContent = ''; o.v = ''; o.b.className = 'bx in'; }, 900); }
       };
       page.append(el('h2', { class: 'bigq' }, lvl === 3 ? 'How many more make ' + (a + b) + '?' : lvl === 4 ? 'Take away the red ones. How many are left?' : 'How many altogether?'), svg, el('div', { style: 'text-align:center;margin:10px 0' }, eq), el('div', { style: 'text-align:center' }, el('button', { class: 'pill o', onclick: countAll }, '👆 Count the dots for me')));
       ctx.say(lvl === 3 ? `${a} and how many more make ${a + b}?` : lvl === 4 ? `What is ${a + b} take away ${a}?` : `What is ${a} plus ${b}? Tap the box to write your answer.`);
@@ -166,7 +166,7 @@ register({
     function check() {
       const w = sel.map(i => g[i]).join(''), o = words.find(o => !o.found && o.w === w);
       if (o) { o.found = true; sel.forEach(i => doneTiles.add(i)); ctx.earn(1); speak(o.w + '. ' + pick(YES)); sel = []; draw(); if (words.every(o => o.found)) ctx.win('All the words!'); }
-      else { ctx.miss(); shakeEl(svg); speak('Try again'); setTimeout(() => { sel = []; draw(); }, 350); }
+      else { ctx.miss(); shakeEl(svg); speak('Try again'); ctx.after(() => { sel = []; draw(); }, 350); }
     }
     function add(i) { if (sel.includes(i)) return false; const s = sel.concat(i); if (!inLine(s)) return false; sel = s; draw(); if (sel.length === LEN) check(); return true; }
     const at = (e, strict) => { const p = svgPt(svg, e), c = Math.floor((p.x - P) / S), r = Math.floor((p.y - P) / S); if (r < 0 || c < 0 || r >= N || c >= N) return -1; const i = r * N + c, [x, y] = ctr(i); return !strict || Math.hypot(p.x - x, p.y - y) < S * 0.4 ? i : -1; };

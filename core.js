@@ -295,7 +295,7 @@ function tileFor(g, o = {}) {
 let resumeTried = {};
 function showHome() {
   if (padResolve) padResolve(null); stopSpeak(); stopClock();
-  App.cur = null; $('#game').hidden = true; const h = $('#home'); h.hidden = false; h.innerHTML = ''; h.scrollTop = 0;
+  App.gen = (App.gen || 0) + 1; App.cur = null; $('#game').hidden = true; const h = $('#home'); h.hidden = false; h.innerHTML = ''; h.scrollTop = 0;
   const P = players();
   if (!P.length) return setupScreen(h);
   if (P.length === 1 && App.player < 0) App.player = 0;
@@ -343,6 +343,8 @@ function openGame(g, from, resume) {
     setNew(fn) { ctx._new = fn; },
     goal(n) { ctx.total = n; },
     // which level one item on this board comes from: mostly the dial's level, sometimes the next one up, and about one in four from below as revision
+    // a delayed step that is dropped if the board has been replaced or left in the meantime
+    after(fn, ms) { const g0 = App.gen; return setTimeout(() => { if (App.gen === g0) fn(); }, ms); },
     pickLevel() { const r = Math.random(); if (ctx.level > 0 && r < 0.25) return { l: RI(0, ctx.level - 1), rev: true }; if (ctx.level < nl - 1 && Math.random() < ctx.frac) return { l: ctx.level + 1, rev: false }; return { l: ctx.level, rev: false }; },
     // pay for n right answers. Wrong answers never cost anything
     earn(n = 1, o = {}) {
@@ -402,6 +404,7 @@ function openGame(g, from, resume) {
   }
   function start(keep) {
     if (padResolve) padResolve(null); stopSpeak(); stopClock();
+    App.gen = (App.gen || 0) + 1;
     ctx.stage.innerHTML = ''; ctx.stage.scrollTop = 0; ctx.setCheck(null); ctx._new = null; ctx.prompt = ''; ctx.wrongs = 0; ctx.checked = false; ctx.got = 0; ctx.total = 0; ctx.won = false; ctx.coinsHere = 0; ctx.clockLost = false; ctx._skip = 0; ctx._best = 0;
     if (keep) { ctx.level = Math.min(keep.level, nl - 1); ctx.frac = keep.frac || 0; ctx.seed = keep.seed; ctx._skip = keep.got; }
     else { const d = ctx.manual != null ? ctx.manual + 1 : dialGet(g); ctx.level = Math.min(nl - 1, Math.floor(d) - 1); ctx.frac = d - Math.floor(d); ctx.seed = (Math.random() * 4294967296) >>> 0; }

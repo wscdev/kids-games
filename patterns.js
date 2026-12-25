@@ -1,0 +1,265 @@
+'use strict';
+// ================= pattern games: in each one the child works out a hidden rule
+// rounds helper: make(page, levelIndex, done(ok)). First-try right answers are paid at the level they came from
+function pRounds(ctx, N, make) {
+  const page = el('div', { class: 'page kid' }); ctx.stage.append(page); ctx.goal(N); let i = 0;
+  (function next() { page.innerHTML = ''; if (i === N) return ctx.win(); ctx.status(`Puzzle ${i + 1} of ${N}`); let tries = 0, fin = false; const P = ctx.pickLevel(); try { make(page, P.l, ok => { if (fin) return; if (ok) { fin = true; if (!tries) ctx.earn(1, { l: P.l }); else ctx.got++; i++; toast(pick(CHEERS)); ctx.after(next, 1000); } else { tries++; ctx.miss(); } }); } catch (e) { console.warn(e); i++; ctx.after(next, 50); } })();
+}
+function pChoices(page, opts, isRight, done, cls) { const row = el('div', { class: 'choices' }); opts.forEach((o, k) => { const b = el('button', { class: 'choice ' + (cls || 't'), 'data-opt': k }, o.nodeType ? o : String(o)); if (isRight(o, k)) b.dataset.right = 1; b.onclick = () => { const ok = isRight(o, k); b.classList.add(ok ? 'good' : 'bad'); if (ok) row.querySelectorAll('button').forEach(x => x.disabled = true); else { b.disabled = true; shakeEl(row); } done(ok); }; row.append(b); }); page.append(row); return row; }
+const pAsk = (page, label, ans, done) => { window.__ans = ans; const b = el('span', { class: 'bx in', id: 'ansBox' }, '?'); b.onclick = async () => { const v = await askInput('num', '', 4); if (v == null || v === '') return; b.textContent = v; const ok = +v === ans; b.className = 'bx in ' + (ok ? 'good' : 'bad'); if (!ok) { shakeEl(b); toast('Not that one. Try again!', false); } done(ok); }; page.append(el('div', { class: 'eq', style: 'margin:14px 0;justify-content:center;display:flex' }, el('span', {}, label), b)); };
+
+// ---- Number patterns
+function seqRule(lv) {
+  if (lv === 0) { const t = pick(['+', '+', '−', '×']), k = t === '×' ? 2 : RI(2, 9), a = t === '−' ? RI(40, 60) : RI(1, 9); return { s1: [t, k], start: a, text: (t === '+' ? 'add ' : t === '−' ? 'take away ' : 'times ') + k }; }
+  if (lv === 1) { const d0 = RI(1, 3), inc = RI(1, 2), a = RI(1, 6); return { grow: [d0, inc], start: a, text: `add ${d0}, then ${d0 + inc}, then ${d0 + 2 * inc}: the step grows by ${inc}` }; }
+  if (lv === 2) { const m = RI(2, 3), c = RI(1, 4), a = RI(1, 3); return { s1: ['×', m], s2: ['+', c], start: a, both: true, text: `times ${m}, then add ${c}, every time` }; }
+  if (lv === 3) { const a1 = RI(1, 4), m = RI(2, 3), a = RI(1, 3); return { s1: ['+', a1], s2: ['×', m], start: a, text: `add ${a1}, then times ${m}, taking turns` }; }
+  if (Math.random() < 0.5) { const a = RI(1, 3), b = RI(1, 4); return { fib: [a, b], text: 'each number is the two before it added together' }; }
+  const a = RI(1, 4), d = RI(1, 3), m = pick([10, 5, 2]); return { weave: [a, d, m], text: `two patterns woven together: one counts up in ${d}s, the other is ${m} times as big` };
+}
+function seqMake(r, n) {
+  const ap = (v, [t, k]) => t === '+' ? v + k : t === '−' ? v - k : v * k, out = [];
+  if (r.fib) { out.push(r.fib[0], r.fib[1]); while (out.length < n) out.push(out[out.length - 1] + out[out.length - 2]); return out; }
+  if (r.weave) { for (let i = 0; out.length < n; i++) { const v = r.weave[0] + i * r.weave[1]; out.push(v, v * r.weave[2]); } return out.slice(0, n); }
+  let v = r.start; out.push(v);
+  for (let i = 0; out.length < n; i++) { if (r.grow) v += r.grow[0] + i * r.grow[1]; else if (r.both) v = ap(ap(v, r.s1), r.s2); else v = ap(v, r.s2 && i % 2 ? r.s2 : r.s1); out.push(v); }
+  return out;
+}
+register({
+  id: 'numpattern', name: 'Number patterns', icon: 'numpattern', group: 'Patterns', levels: ['One step', 'A growing step', 'Two steps every time', 'Two steps taking turns', 'Woven patterns', 'Build the rule'],
+  start(ctx) {
+    pRounds(ctx, 5, (page, lv, done) => {
+      const build = lv === 5, r = seqRule(build ? pick([0, 0, 2, 3]) : lv), len = r.weave ? 7 : r.s2 && !r.both ? 6 : 5, seq = seqMake(r, len + 1), gap = !build && Math.random() < 0.35 ? RI(2, len - 1) : len, shown = build ? seq.slice(0, len) : seq.slice(0, len + 1).map((v, i) => i === gap ? '?' : v).slice(0, gap === len ? len + 1 : len);
+      page.append(el('h2', { class: 'bigq' }, build ? 'What is the rule?' : gap === len ? 'What comes next?' : 'Which number is missing?'), el('div', { class: 'seq nm' }, shown.map(v => el('span', { class: v === '?' ? 'q' : '' }, String(v)))));
+      const explain = () => page.append(el('div', { class: 'explain' }, 'The rule: ' + r.text + '.'));
+      if (!build) return pAsk(page, gap === len ? 'The next number is' : 'The missing number is', seq[gap], ok => { if (ok) explain(); done(ok); });
+      const st = { o1: '+', n1: 1, o2: '', n2: 1, alt: false }, panel = el('div', { class: 'card', style: 'max-width:640px' }), draw = () => {
+        panel.innerHTML = ''; const grp = (label, key, opts) => el('div', { class: 'row', style: 'margin:6px 0' }, el('b', { style: 'min-width:110px;text-align:left' }, label), opts.map(o => el('button', { class: 'key' + (st[key] === o[0] ? ' alt' : ''), 'data-k': key + o[0], style: 'width:auto;min-width:52px;height:48px;font-size:22px;padding:0 10px', onclick: () => { st[key] = o[0]; draw(); } }, o[1])));
+        panel.append(grp('First', 'o1', [['+', '+'], ['−', '−'], ['×', '×']]), grp('by', 'n1', [1, 2, 3, 4, 5, 6, 7, 8, 9].map(v => [v, v])), grp('Then', 'o2', [['', 'nothing'], ['+', '+'], ['−', '−'], ['×', '×']]));
+        if (st.o2) panel.append(grp('by', 'n2', [1, 2, 3, 4, 5, 6, 7, 8, 9].map(v => [v, v])), grp('How', 'alt', [[false, 'both every time'], [true, 'taking turns']]));
+        panel.append(el('div', { class: 'row', style: 'justify-content:center;margin-top:10px' }, el('button', { class: 'pill g', id: 'ruleCheck', onclick: () => {
+          const mine = { s1: [st.o1, st.n1], s2: st.o2 ? [st.o2, st.n2] : null, both: st.o2 && !st.alt, start: seq[0] }, ok = seqMake(mine, len).join() === seq.slice(0, len).join(); if (!ok) { shakeEl(panel); toast('That rule gives ' + seqMake(mine, 4).join(', ') + '… Try again.', false); } else explain(); done(ok);
+        } }, '✓ Test my rule')));
+      };
+      window.__rule = r; page.append(panel); draw();
+    });
+  }
+});
+
+// ---- One line: trace every line once without lifting your finger
+function olGraph(cols, rows, edgesWanted, oddWanted) {
+  const N = cols * rows, pos = i => [i % cols, Math.floor(i / cols)];
+  for (let t = 0; t < 3000; t++) {
+    const all = []; for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) { const [a, b] = pos(i), [c, d] = pos(j), dx = c - a, dy = d - b; if (Math.abs(dx) + Math.abs(dy) === 1) all.push([i, j]); else if (Math.abs(dx) === 1 && dy === 1 && ((Math.min(a, c) + b) % 2 === 0) === (dx === 1)) all.push([i, j]); }
+    const E = sample(all, Math.min(all.length, edgesWanted));
+    const deg = Array(N).fill(0); E.forEach(([a, b]) => { deg[a]++; deg[b]++; }); const used = deg.map((d, i) => d ? i : -1).filter(i => i >= 0); if (used.length < 4 || E.length < edgesWanted - 2) continue;
+    const seen = new Set([used[0]]), q = [used[0]]; while (q.length) { const v = q.pop(); E.forEach(([a, b]) => { const o = a === v ? b : b === v ? a : -1; if (o >= 0 && !seen.has(o)) { seen.add(o); q.push(o); } }); } if (seen.size !== used.length) continue;
+    const odd = used.filter(i => deg[i] % 2); if (oddWanted.includes(odd.length)) return { cols, rows, E, deg, odd, used };
+  }
+  return null;
+}
+function olDraw(G, o = {}) {
+  const S = 170, P = 70, svg = sv('svg', { viewBox: `0 0 ${(G.cols - 1) * S + 2 * P} ${(G.rows - 1) * S + 2 * P}`, style: `width:100%;max-height:${o.h || 46}vh` }), xy = i => [P + (i % G.cols) * S, P + Math.floor(i / G.cols) * S], lines = [], nodes = {};
+  G.E.forEach((e, k) => { const [x1, y1] = xy(e[0]), [x2, y2] = xy(e[1]), l = sv('line', { x1, y1, x2, y2, stroke: '#adb5bd', 'stroke-width': 12, 'stroke-linecap': 'round' }); svg.append(l); lines.push(l); });
+  G.used.forEach(i => { const [x, y] = xy(i), c = sv('circle', { cx: x, cy: y, r: 26, fill: '#fff', stroke: '#343a40', 'stroke-width': 5 }), t = cellText(x, y, o.deg ? G.deg[i] : '', 26, G.deg[i] % 2 ? '#e8590c' : '#343a40'), g = sv('g', { 'data-node': i }, sv('circle', { cx: x, cy: y, r: 44, fill: 'transparent' }), c, t); svg.append(g); nodes[i] = { g, c, t }; });
+  return { svg, lines, nodes, xy };
+}
+function olTrace(page, G, done) {
+  const D = olDraw(G), used = new Set(); let at = -1; page.append(D.svg);
+  const reset = () => { used.clear(); at = -1; D.lines.forEach(l => l.setAttribute('stroke', '#adb5bd')); paint(); }, paint = () => G.used.forEach(i => D.nodes[i].c.setAttribute('fill', i === at ? '#ffd43b' : '#fff'));
+  G.used.forEach(i => tap(D.nodes[i].g, () => {
+    if (used.size === G.E.length) return; if (at < 0) { at = i; return paint(); }
+    const k = G.E.findIndex((e, k) => !used.has(k) && ((e[0] === at && e[1] === i) || (e[1] === at && e[0] === i))); if (k < 0) return toast('No unused line goes there from here.', false);
+    used.add(k); D.lines[k].setAttribute('stroke', '#7048e8'); at = i; paint();
+    if (used.size === G.E.length) return done(true); if (!G.E.some((e, k) => !used.has(k) && (e[0] === at || e[1] === at))) { toast('Stuck! Some lines are left. Start again from another dot.', false); done(false); ctx.after(reset, 900); }
+  }));
+  page.append(el('div', { class: 'row', style: 'justify-content:center' }, el('button', { class: 'pill s', id: 'olReset', onclick: reset }, 'Start again'))); window.__ol = { G, D };
+}
+register({
+  id: 'oneline', name: 'One line', icon: 'oneline', group: 'Patterns', levels: ['Trace it', 'More lines', 'Can it be done?', 'Where must you start?', 'Add one line'],
+  start(ctx) {
+    pRounds(ctx, ctx.level < 2 ? 3 : 4, (page, lv, done) => {
+      const big = lv >= 1 && !PHONE, cols = big ? 4 : 3, edges = lv === 0 ? RI(5, 7) : RI(8, big ? 12 : 10);
+      if (lv < 2) { const G = olGraph(cols, 3, edges, [0, 2]); page.append(el('h2', { class: 'bigq' }, 'Draw over every line once. Do not lift your finger.'), el('p', { class: 'sub' }, 'Tap a dot to start. Then tap the next dot along a line.')); return olTrace(page, G, done); }
+      if (lv === 2) {
+        const can = Math.random() < 0.5, G = olGraph(cols, 3, edges, can ? [0, 2] : [4, 6]); page.append(el('h2', { class: 'bigq' }, 'Can this be drawn in one go?'), olDraw(G, { h: 38 }).svg);
+        return pChoices(page, ['Yes, it can', 'No, it cannot'], (o, k) => (k === 0) === can, ok => {
+          if (!ok) return done(false); const note = store.get('ol_note', []); note.push([can ? 1 : 0, G.odd.length]); if (live()) store.set('ol_note', note.slice(-12));
+          page.append(olDraw(G, { deg: true, h: 26 }).svg, el('div', { class: 'explain' }, `Each dot shows how many lines meet there. ${G.odd.length} dot${G.odd.length === 1 ? ' has' : 's have'} an odd number.`));
+          const yes = note.filter(n => n[0]).map(n => n[1]), no = note.filter(n => !n[0]).map(n => n[1]);
+          page.append(el('div', { class: 'card', style: 'max-width:640px' }, el('h3', {}, 'Your notebook'), el('p', { class: 'big' }, 'Can be done. Odd dots: ' + (yes.join(', ') || 'none yet')), el('p', { class: 'big' }, 'Cannot be done. Odd dots: ' + (no.join(', ') || 'none yet'))));
+          if (note.length >= 5 && !store.get('ol_rule', 0)) { page.append(el('h2', { class: 'bigq' }, 'What do the ones that work have in common?')); pChoices(page, shuffle(['None or exactly two dots have an odd number of lines', 'They have fewer than ten lines', 'Every dot has an odd number of lines', 'They have exactly six dots']), o => o.startsWith('None or'), ok2 => { if (ok2) { store.set('ol_rule', 1); toast('You discovered the rule! 5 bonus coins.'); addCoins(5); done(true); } }); }
+          else page.append(el('div', { class: 'row', style: 'justify-content:center' }, el('button', { class: 'pill g', id: 'olNext', onclick: () => done(true) }, 'Next ▶')));
+        });
+      }
+      if (lv === 3) { const G = olGraph(cols, 3, edges, [2]), D = olDraw(G); page.append(el('h2', { class: 'bigq' }, 'Tap a dot you could start from.'), el('p', { class: 'sub' }, 'Count the lines at each dot. Start where the number is odd.'), D.svg); window.__ol = { G }; return G.used.forEach(i => tap(D.nodes[i].g, () => { const ok = G.odd.includes(i); D.nodes[i].c.setAttribute('fill', ok ? '#8ce99a' : '#ffa8a8'); if (!ok) toast('From there you would get stuck. Try another dot.', false); else G.used.forEach(k => D.nodes[k].t.textContent = G.deg[k]); done(ok); })); }
+      let G; for (let t = 0; t < 50; t++) { G = olGraph(cols, 3, edges, [4]); if (G.odd.some(a => G.odd.some(b => a < b && !G.E.some(e => (e[0] === a && e[1] === b) || (e[0] === b && e[1] === a))))) break; }
+      const D = olDraw(G, { deg: true }); let first = -1; window.__ol = { G }; page.append(el('h2', { class: 'bigq' }, 'Add one line so it can be drawn in one go.'), el('p', { class: 'sub' }, 'Tap two dots to join them. The numbers show how many lines meet at each dot.'), D.svg);
+      G.used.forEach(i => tap(D.nodes[i].g, () => {
+        if (first < 0) { first = i; D.nodes[i].c.setAttribute('fill', '#ffd43b'); return; } const a = first, b = i; first = -1; G.used.forEach(k => D.nodes[k].c.setAttribute('fill', '#fff')); if (a === b) return;
+        if (G.E.some(e => (e[0] === a && e[1] === b) || (e[0] === b && e[1] === a))) return toast('Those two are already joined.', false);
+        const ok = G.odd.includes(a) && G.odd.includes(b); if (ok) { const [x1, y1] = D.xy(a), [x2, y2] = D.xy(b); D.svg.prepend(sv('line', { x1, y1, x2, y2, stroke: '#37b24d', 'stroke-width': 12, 'stroke-linecap': 'round' })); } else toast('That still leaves too many odd dots.', false); done(ok);
+      }));
+    });
+  }
+});
+
+// ---- Secret sorter
+const digitSum = n => String(n).split('').reduce((s, d) => s + +d, 0), isPrime = n => { if (n < 2) return false; for (let i = 2; i * i <= n; i++) if (n % i === 0) return false; return true; };
+const SORT_RULES = [
+  [['even numbers', n => n % 2 === 0], ['odd numbers', n => n % 2 === 1], ['numbers bigger than 20', n => n > 20], ['numbers smaller than 15', n => n < 15], ['numbers bigger than 35', n => n > 35]],
+  [['numbers in the 5 times table', n => n % 5 === 0], ['numbers in the 3 times table', n => n % 3 === 0], ['numbers in the 10 times table', n => n % 10 === 0], ['numbers that end in 5', n => n % 10 === 5], ['numbers with two digits', n => n >= 10]],
+  [['numbers in the 4 times table', n => n % 4 === 0], ['numbers in the 6 times table', n => n % 6 === 0], ['square numbers', n => Number.isInteger(Math.sqrt(n))], ['numbers whose digits add up to 7', n => digitSum(n) === 7], ['numbers with two digits the same', n => n > 10 && n % 11 === 0]],
+  [['prime numbers', isPrime], ['even numbers in the 3 times table', n => n % 6 === 0], ['numbers between 20 and 30', n => n > 20 && n < 30], ['numbers whose digits add up to an even number', n => digitSum(n) % 2 === 0], ['numbers in the 7 times table', n => n % 7 === 0]],
+  [['odd numbers bigger than 20', n => n % 2 === 1 && n > 20], ['one more than a number in the 4 times table', n => n % 4 === 1], ['numbers whose first digit is bigger than the last', n => n >= 10 && Math.floor(n / 10) > n % 10], ['numbers in the 3 times table but not the 2 times table', n => n % 3 === 0 && n % 2 === 1], ['numbers that are one less than a square number', n => Number.isInteger(Math.sqrt(n + 1))]]
+];
+register({
+  id: 'sorter', name: 'Secret sorter', icon: 'sorter', group: 'Patterns', levels: ['Simple rules', 'Times tables', 'Trickier rules', 'Hard rules', 'Two things at once'],
+  start(ctx) {
+    pRounds(ctx, 3, (page, lv, done) => {
+      const pool = SORT_RULES[lv].concat(SORT_RULES[Math.max(0, lv - 1)]), rule = pick(SORT_RULES[lv]), others = sample(pool.filter(r => r !== rule), 3); let yes, no;
+      for (let t = 0; t < 400; t++) { const nums = sample([...Array(60).keys()].map(i => i + 1), 30); yes = nums.filter(rule[1]).slice(0, 4); no = nums.filter(n => !rule[1](n)).slice(0, 4); if (yes.length === 4 && no.length === 4 && others.every(o => yes.some(n => !o[1](n)) || no.some(n => o[1](n)))) break; }
+      const bins = el('div', { class: 'row', style: 'justify-content:center;align-items:stretch;gap:20px' }), mk = (title, col) => { const list = el('div', { class: 'words', style: 'justify-content:center;min-height:90px' }); bins.append(el('div', { class: 'card', style: `flex:1;max-width:340px;margin:0;border-color:${col}` }, el('h3', {}, title), list)); return list; }, Y = mk('✓ Fits the rule', '#37b24d'), Nn = mk('✗ Does not fit', '#f03e3e');
+      const put = (n, mine) => (rule[1](n) ? Y : Nn).append(el('span', { style: mine ? 'background:#ffec99;color:#5c4400' : rule[1](n) ? '' : 'background:#ffe3e3;color:#c92a2a' }, String(n))); yes.forEach(n => put(n)); no.forEach(n => put(n)); let tests = 0; window.__ans = rule[0];
+      page.append(el('h2', { class: 'bigq' }, 'The sorter has a secret rule.'), bins, el('div', { class: 'row', style: 'justify-content:center;margin:12px 0' }, el('button', { class: 'pill b', id: 'sortTest', onclick: async () => { if (tests >= 8) return toast('That is all your tests. Time to choose.', false); const v = await askInput('num', '', 2); if (v == null || v === '' || +v < 1) return; tests++; put(+v, true); } }, 'Test a number of your own')), el('h3', { style: 'margin:6px 0' }, 'What is the rule? It keeps the…'));
+      pChoices(page, shuffle([rule].concat(others)).map(r => r[0]), o => o === rule[0], done);
+    });
+  }
+});
+
+// ---- Missing tile
+const MT_SHAPES = ['circle', 'square', 'triangle', 'diamond'], MT_COLS = ['#f03e3e', '#1c7ed6', '#37b24d', '#f59f00'];
+function mtDraw(a, size = 110) {
+  const svg = sv('svg', { viewBox: '0 0 100 100', width: size, height: size }), n = a.count, pos = n === 1 ? [[50, 50]] : n === 2 ? [[30, 50], [70, 50]] : [[50, 28], [28, 70], [72, 70]], r = n === 1 ? 30 : 19;
+  pos.forEach(([x, y]) => { const at = { fill: a.fill ? MT_COLS[a.colour] : '#fff', stroke: MT_COLS[a.colour], 'stroke-width': 7, 'stroke-linejoin': 'round' }; svg.append(a.shape === 0 ? sv('circle', { cx: x, cy: y, r, ...at }) : a.shape === 1 ? sv('rect', { x: x - r, y: y - r, width: 2 * r, height: 2 * r, ...at }) : a.shape === 2 ? sv('polygon', { points: `${x},${y - r} ${x + r},${y + r} ${x - r},${y + r}`, ...at }) : sv('polygon', { points: `${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}`, ...at })); });
+  return svg;
+}
+register({
+  id: 'missingtile', name: 'Missing tile', icon: 'missingtile', group: 'Patterns', levels: ['One thing changes', 'Two things change', 'Three things change', 'Slanted patterns', 'Everything changes'],
+  start(ctx) {
+    pRounds(ctx, 5, (page, lv, done) => {
+      const keys = ['shape', 'colour', 'count', 'fill'], nvar = [1, 2, 3, 2, 4][lv], vary = sample(keys, nvar), modes = {}, vals = {}; let ri = 0;
+      keys.forEach(k => { const range = k === 'fill' ? [0, 1] : k === 'count' ? [1, 2, 3] : [0, 1, 2, 3]; vals[k] = sample(range, Math.min(3, range.length)); if (vals[k].length < 3) vals[k].push(vals[k][0]); modes[k] = vary.includes(k) ? (lv >= 3 ? pick(['diag', 'col', 'row']) : ['col', 'row', 'col', 'row'][ri++ % 2 + (lv === 2 ? 0 : 0)]) : 'const'; });
+      if (lv >= 3 && !vary.some(k => modes[k] === 'diag')) modes[vary[0]] = 'diag'; if (lv === 2) { modes[vary[0]] = 'col'; modes[vary[1]] = 'row'; modes[vary[2]] = 'diag'; }
+      const at = (r, c) => { const o = {}; keys.forEach(k => o[k] = vals[k][modes[k] === 'const' ? 0 : modes[k] === 'col' ? c : modes[k] === 'row' ? r : (r + c) % 3]); return o; }, ans = at(2, 2), same = (a, b) => keys.every(k => a[k] === b[k]);
+      const grid = el('div', { style: 'display:grid;grid-template-columns:repeat(3,auto);gap:8px;justify-content:center;margin:10px auto' }); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) grid.append(el('div', { style: 'border:3px solid #ced4da;border-radius:14px;background:#fff;width:' + (PHONE ? 84 : 118) + 'px;height:' + (PHONE ? 84 : 118) + 'px;display:grid;place-items:center' }, r === 2 && c === 2 ? el('b', { style: 'font-size:54px;color:#7048e8' }, '?') : mtDraw(at(r, c), PHONE ? 74 : 104)));
+      const opts = [ans]; let guard = 0; while (opts.length < 4 && guard++ < 200) { const o = { ...ans }, k = pick(vary.concat(keys)); o[k] = pick(k === 'fill' ? [0, 1] : k === 'count' ? [1, 2, 3] : [0, 1, 2, 3]); if (!opts.some(x => same(x, o))) opts.push(o); }
+      page.append(el('h2', { class: 'bigq' }, 'Which tile finishes the pattern?'), grid); window.__ans = 1; pChoices(page, shuffle(opts).map(o => { const n = mtDraw(o, PHONE ? 64 : 90); n.__o = o; return n; }), n => same(n.__o, ans), done, '');
+    });
+  }
+});
+
+// ---- Growing shapes
+const GROW = [
+  { f: (n, a, b) => a * n + b, text: (a, b) => `${a} × n` + (b ? ` + ${b}` : ''), pts: (n, a, b) => { const p = []; for (let i = 0; i < n; i++) for (let j = 0; j < a; j++) p.push([i, j, 0]); for (let k = 0; k < b; k++) p.push([k, a, 1]); return p; } },
+  { f: n => n * n, text: () => 'n × n', pts: n => { const p = []; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) p.push([i, j, 0]); return p; } },
+  { f: n => n * (n + 1) / 2, text: () => 'n × (n + 1) ÷ 2', pts: n => { const p = []; for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) p.push([i, j, 0]); return p; } },
+  { f: n => n * (n + 1), text: () => 'n × (n + 1)', pts: n => { const p = []; for (let i = 0; i <= n; i++) for (let j = 0; j < n; j++) p.push([i, j, 0]); return p; } }
+];
+register({
+  id: 'growing', name: 'Growing shapes', icon: 'growing', group: 'Patterns', levels: ['The next one', 'Two steps ahead', 'Stage 10', 'Stage 20 and beyond', 'Write the rule'],
+  start(ctx) {
+    pRounds(ctx, 4, (page, lv, done) => {
+      const kind = lv === 3 || Math.random() < 0.55 ? 0 : RI(1, 3), G = GROW[kind], a = RI(2, 4), b = RI(0, 3), val = n => G.f(n, a, b), stage = [4, RI(5, 6), 10, pick([20, 50, 100]), 0][lv], row = el('div', { class: 'row', style: 'justify-content:center;align-items:flex-end;gap:26px' });
+      [1, 2, 3].forEach(n => { const pts = G.pts(n, a, b), w = Math.max(...pts.map(p => p[0])) + 1, h = Math.max(...pts.map(p => p[1])) + 1, u = 26, svg = sv('svg', { viewBox: `0 0 ${w * u + 8} ${h * u + 8}`, width: (w * u + 8) * (PHONE ? 0.8 : 1.2), height: (h * u + 8) * (PHONE ? 0.8 : 1.2) }); pts.forEach(p => svg.append(sv('circle', { cx: 4 + p[0] * u + u / 2, cy: 4 + (h - 1 - p[1]) * u + u / 2, r: 10, fill: p[2] ? '#f59f00' : '#7048e8' }))); row.append(el('div', { style: 'text-align:center' }, svg, el('div', { class: 'big' }, 'Stage ' + n), el('div', { class: 'sub' }, val(n) + ' dots'))); });
+      page.append(el('h2', { class: 'bigq' }, lv === 4 ? 'Which rule gives the number of dots at stage n?' : `How many dots at stage ${stage}?`), row);
+      if (lv < 4) return pAsk(page, `Stage ${stage} has`, val(stage), ok => { if (ok) page.append(el('div', { class: 'explain' }, 'The rule: ' + G.text(a, b) + ', where n is the stage number.')); done(ok); });
+      const right = G.text(a, b), opts = [right]; [GROW[0].text(a + 1, b), GROW[0].text(a, b + 1), GROW[1].text(), GROW[2].text(), GROW[3].text(), GROW[0].text(a, 0)].forEach(t => { if (!opts.includes(t) && opts.length < 4) opts.push(t); }); window.__ans = right; pChoices(page, shuffle(opts), o => o === right, done);
+    });
+  }
+});
+
+// ---- Colour the map
+register({
+  id: 'colourmap', name: 'Colour the map', icon: 'colourmap', group: 'Patterns', levels: ['5 regions', '7 regions', '9 regions', '12 regions', '15 regions'],
+  start(ctx) {
+    const want = [5, 7, 9, 12, PHONE ? 12 : 15][ctx.level], C = want > 9 ? 7 : 5, R = want > 9 ? 6 : 4, reg = Array(R * C).fill(-1); let id = 0;
+    const nb = k => { const r = Math.floor(k / C), c = k % C, o = []; if (c < C - 1) o.push(k + 1); if (r < R - 1) o.push(k + C); if (c > 0) o.push(k - 1); if (r > 0) o.push(k - C); return o; };
+    sample([...Array(R * C).keys()], want).forEach(k => reg[k] = id++); let left = R * C - want, guard = 0;
+    while (left > 0 && guard++ < 5000) { const k = RI(0, R * C - 1); if (reg[k] >= 0) continue; const ns = nb(k).filter(q => reg[q] >= 0); if (!ns.length) continue; reg[k] = reg[pick(ns)]; left--; }
+    const adj = Array.from({ length: want }, () => new Set()); reg.forEach((a, k) => nb(k).forEach(q => { if (reg[q] !== a) { adj[a].add(reg[q]); adj[reg[q]].add(a); } }));
+    let K = 1; const can = k => { const col = Array(want).fill(-1); return (function go(i) { if (i === want) return true; for (let c = 0; c < k; c++) { if ([...adj[i]].some(j => col[j] === c)) continue; col[i] = c; if (go(i + 1)) return true; col[i] = -1; } return false; })(0); }; while (!can(K)) K++;
+    const S = 150, P = 16, PALc = ['#ff8787', '#74c0fc', '#8ce99a', '#ffd43b'], { svg, bar } = pframe(ctx, C * S + 2 * P, R * S + 2 * P), col = Array(want).fill(-1), rects = []; let brush = 0, done = false; ctx.goal(3); window.__dbg = { adj, K, col, reg };
+    const paint = () => rects.forEach((rc, k) => rc.setAttribute('fill', col[reg[k]] < 0 ? '#fff' : PALc[col[reg[k]]]));
+    reg.forEach((a, k) => { const x = P + (k % C) * S, y = P + Math.floor(k / C) * S, rc = sv('rect', { x, y, width: S + 1, height: S + 1, fill: '#fff', 'data-reg': a }); svg.append(rc); rects.push(rc); tap(rc, () => { if (done) return; col[a] = col[a] === brush ? -1 : brush; paint(); if (col.every(v => v >= 0)) { const bad = col.some((v, i) => [...adj[i]].some(j => col[j] === v)); if (!bad) { done = true; ctx.earn(3); ctx.win('No neighbours match!'); } else { ctx.miss(); toast('Two neighbours are the same colour. Find them and change one.', false); } } }); });
+    let d = ''; reg.forEach((a, k) => { const x = P + (k % C) * S, y = P + Math.floor(k / C) * S, r = Math.floor(k / C), c = k % C; if (c === C - 1 || reg[k + 1] !== a) d += `M${x + S} ${y}V${y + S}`; if (r === R - 1 || reg[k + C] !== a) d += `M${x} ${y + S}H${x + S}`; if (c === 0) d += `M${x} ${y}V${y + S}`; if (r === 0) d += `M${x} ${y}H${x + S}`; }); svg.append(sv('path', { d, stroke: '#343a40', 'stroke-width': 7, 'stroke-linecap': 'round', fill: 'none', 'pointer-events': 'none' }));
+    const drawBar = () => { bar.innerHTML = ''; for (let c = 0; c < K; c++) bar.append(el('button', { 'data-brush': c, style: `width:64px;height:64px;border-radius:50%;background:${PALc[c]};border:${c === brush ? 6 : 3}px solid #343a40`, onclick: () => { brush = c; drawBar(); } })); }; drawBar();
+    ctx.status(`Colour every region so that no two neighbours match. You only get ${K} colours. Pick a colour, then tap a region.`);
+  }
+});
+
+// ---- Matchsticks: move one stick to make the sum true
+const SEG = { 0: 'abcdef', 1: 'bc', 2: 'abdeg', 3: 'abcdg', 4: 'bcfg', 5: 'acdfg', 6: 'acdefg', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg' }, SEGREV = {}; Object.keys(SEG).forEach(d => SEGREV[SEG[d].split('').sort().join('')] = +d);
+function msEval(tok) { const v = tok.map(t => t.op ? (t.s.has('h') ? (t.s.has('v') ? '+' : '−') : null) : SEGREV[[...t.s].sort().join('')]); if (v.some(x => x == null)) return null; const num = part => part.reduce((s, x) => s * 10 + x, 0), opI = tok.findIndex(t => t.op), a = v[0], b = v[opI + 1], c = num(v.slice(opI + 2)); return (v[opI] === '+' ? a + b : a - b) === c; }
+function msMake(lv) {
+  for (let t = 0; t < 600; t++) {
+    const plus = Math.random() < 0.6, a = RI(0, 9), b = RI(0, 9), c = plus ? a + b : a - b; if (c < 0 || (lv < 3 ? c > 9 : c < 10)) continue;
+    const tok = [{ s: new Set(SEG[a]) }, { op: true, s: new Set(plus ? 'hv' : 'h') }].concat([{ s: new Set(SEG[b]) }], String(c).split('').map(d => ({ s: new Set(SEG[d]) }))), moves = [];
+    tok.forEach((p, i) => [...p.s].forEach(x => tok.forEach((q, j) => { (q.op ? ['h', 'v'] : 'abcdefg'.split('')).forEach(y => { if (q.s.has(y) || (i === j && x === y)) return; const inOne = i === j, sign = p.op || q.op; if ((lv === 0 && !inOne) || (lv === 1 && (inOne || sign)) || (lv === 2 && !sign)) return; p.s.delete(x); q.s.add(y); if (msEval(tok) === false) moves.push([i, x, j, y]); q.s.delete(y); p.s.add(x); }); })));
+    if (!moves.length) continue; const [i, x, j, y] = pick(moves); tok[i].s.delete(x); tok[j].s.add(y); return { tok, fix: [j, y, i, x] };
+  }
+  return null;
+}
+register({
+  id: 'matchsticks', name: 'Matchsticks', icon: 'matchsticks', group: 'Patterns', levels: ['Inside one number', 'Between numbers', 'The sign can change', 'Bigger sums'],
+  start(ctx) {
+    pRounds(ctx, 3, (page, lv, done) => {
+      const M = msMake(lv); if (!M) return done(true); const start = M.tok.map(t => new Set(t.s)), tok = M.tok, U = 60, GAP = 34, widths = tok.map(t => t.op ? U : U), eqAt = tok.length - (lv >= 3 ? 2 : 1); let held = null, moved = false; window.__ms = M;
+      const W = tok.length * (U + GAP) + U + GAP + 40, svg = sv('svg', { viewBox: `0 0 ${W} 190`, style: 'width:100%;max-height:36vh' });
+      const SEGXY = { a: [0, 0, 1, 0], b: [1, 0, 1, 1], c: [1, 1, 1, 2], d: [0, 2, 1, 2], e: [0, 1, 0, 2], f: [0, 0, 0, 1], g: [0, 1, 1, 1], h: [0.1, 1, 0.9, 1], v: [0.5, 0.6, 0.5, 1.4] };
+      function draw() {
+        svg.innerHTML = ''; let x = 20;
+        tok.forEach((t, i) => {
+          if (i === eqAt) { [0.8, 1.2].forEach(yy => svg.append(sv('line', { x1: x + 6, y1: 35 + yy * U, x2: x + U - 6, y2: 35 + yy * U, stroke: '#c98a00', 'stroke-width': 11, 'stroke-linecap': 'round' }))); x += U + GAP; }
+          (t.op ? ['h', 'v'] : 'abcdefg'.split('')).forEach(sg => {
+            const [x1, y1, x2, y2] = SEGXY[sg], on = t.s.has(sg), pad = 7, dx = x2 - x1, dy = y2 - y1, ln = sv('line', { x1: x + x1 * U + dx * pad / 1, y1: 35 + y1 * U + dy * pad, x2: x + x2 * U - dx * pad, y2: 35 + y2 * U - dy * pad, stroke: on ? '#e8a33d' : '#dee2e6', 'stroke-width': on ? 12 : 8, 'stroke-linecap': 'round', 'stroke-dasharray': on ? null : '4 10', 'data-seg': i + sg });
+            const hit = sv('line', { x1: x + x1 * U, y1: 35 + y1 * U, x2: x + x2 * U, y2: 35 + y2 * U, stroke: 'transparent', 'stroke-width': 34, 'data-hit': i + sg }); svg.append(ln, hit); if (on) svg.append(sv('circle', { cx: x + x2 * U - dx * pad, cy: 35 + y2 * U - dy * pad, r: 8, fill: '#e03131', 'pointer-events': 'none' }));
+            tap(hit, () => {
+              if (moved) return; if (!held) { if (!on) return; t.s.delete(sg); held = [i, sg]; ctx.status('You are holding a stick. Tap a dotted place to put it down.'); return draw(); }
+              if (on) return; t.s.add(sg); if (held[0] === i && held[1] === sg) { held = null; return draw(); } held = null; moved = true; draw();
+              const ok = msEval(tok) === true; if (ok) return done(true); toast(msEval(tok) == null ? 'That does not make a number. Try again.' : 'The sum is still not true. Try again.', false); done(false); ctx.after(() => { tok.forEach((q, k) => q.s = new Set(start[k])); moved = false; draw(); }, 1100);
+            });
+          });
+          x += U + GAP;
+        });
+      }
+      page.append(el('h2', { class: 'bigq' }, 'Move one stick to make it true.'), el('p', { class: 'sub' }, 'Tap a stick to pick it up. Then tap a dotted place to put it down.'), svg); draw();
+    });
+  }
+});
+
+// ---- Mirror
+function symOf(g, n) { const eq = f => g.every((row, r) => row.every((v, c) => { const [a, b] = f(r, c); return g[a][b] === v; })); return { v: eq((r, c) => [r, n - 1 - c]), h: eq((r, c) => [n - 1 - r, c]), d: eq((r, c) => [c, r]), a: eq((r, c) => [n - 1 - c, n - 1 - r]) }; }
+function symShape(n, want) {
+  for (let t = 0; t < 2000; t++) {
+    const g = Array.from({ length: n }, () => Array.from({ length: n }, () => Math.random() < 0.5 ? 1 : 0));
+    const force = f => { for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { const [a, b] = f(r, c); g[a][b] = g[r][c]; } };
+    if (want.includes('v')) force((r, c) => [r, n - 1 - c]); if (want.includes('h')) force((r, c) => [n - 1 - r, c]); if (want.includes('d')) force((r, c) => [c, r]); if (want.includes('a')) force((r, c) => [n - 1 - c, n - 1 - r]); if (want.includes('v')) force((r, c) => [r, n - 1 - c]); if (want.includes('h')) force((r, c) => [n - 1 - r, c]);
+    const s = symOf(g, n), filled = g.flat().filter(Boolean).length; if (filled < n * n * 0.3 || filled > n * n * 0.75) continue; if ('vhda'.split('').every(k => s[k] === want.includes(k))) return g;
+  }
+  return null;
+}
+function symDraw(g, n, o = {}) {
+  const S = 60, P = 34, svg = sv('svg', { viewBox: `0 0 ${n * S + 2 * P} ${n * S + 2 * P}`, style: `width:100%;max-height:${o.h || 40}vh` }), rects = [];
+  g.forEach((row, r) => row.forEach((v, c) => { const rc = sv('rect', { x: P + c * S, y: P + r * S, width: S, height: S, fill: v ? (o.col || '#7048e8') : '#fff', stroke: '#dee2e6', 'stroke-width': 2, 'data-rc': r + '-' + c }); svg.append(rc); rects.push(rc); }));
+  const L = n * S, mid = P + L / 2, lines = { v: [mid, P - 24, mid, P + L + 24], h: [P - 24, mid, P + L + 24, mid], d: [P - 20, P - 20, P + L + 20, P + L + 20], a: [P + L + 20, P - 20, P - 20, P + L + 20] };
+  return { svg, rects, lines, S, P };
+}
+register({
+  id: 'mirror', name: 'Mirror', icon: 'mirror', group: 'Patterns', levels: ['Find the mirror line', 'How many mirror lines?', 'Finish the other half', 'A flat or slanted line', 'Two mirror lines'],
+  start(ctx) {
+    pRounds(ctx, ctx.level < 2 ? 5 : 3, (page, lv, done) => {
+      const n = 6;
+      if (lv === 0) {
+        const axis = pick(['v', 'v', 'h', 'd', 'a']), g = symShape(n, [axis]), D = symDraw(g, n); page.append(el('h2', { class: 'bigq' }, 'Tap the mirror line.'), el('p', { class: 'sub' }, 'Fold along it and both halves would match.'), D.svg); window.__ans = axis;
+        return 'vhda'.split('').forEach(k => { const [x1, y1, x2, y2] = D.lines[k], ln = sv('line', { x1, y1, x2, y2, stroke: '#f59f00', 'stroke-width': 7, 'stroke-dasharray': '14 10', 'stroke-linecap': 'round' }), hit = sv('line', { x1, y1, x2, y2, stroke: 'transparent', 'stroke-width': 40, 'data-axis': k }); D.svg.append(ln, hit); tap(hit, () => { const ok = k === axis; ln.setAttribute('stroke', ok ? '#37b24d' : '#f03e3e'); if (ok) ln.removeAttribute('stroke-dasharray'); else toast('Fold there and the halves do not match.', false); done(ok); }); });
+      }
+      if (lv === 1) { const want = pick([[], ['v'], ['h'], ['v', 'h'], ['v', 'h', 'd', 'a'], ['d'], ['d', 'a']]), g = symShape(n, want); if (!g) return done(true); page.append(el('h2', { class: 'bigq' }, 'How many mirror lines does it have?'), el('p', { class: 'sub' }, 'Check up and down, side to side, and both slants.'), symDraw(g, n, { h: 36 }).svg); window.__ans = want.length; return pChoices(page, [0, 1, 2, 4], o => o === want.length, done, ''); }
+      const axes = lv === 2 ? ['v'] : lv === 3 ? [pick(['h', 'd'])] : ['v', 'h'], sol = symShape(n, axes.length === 2 ? ['v', 'h'] : axes) || symShape(n, axes.concat(axes[0] === 'd' ? ['a'] : [])), given = (r, c) => axes.every(k => k === 'v' ? c < n / 2 : k === 'h' ? r < n / 2 : c <= r);
+      if (!sol) return done(true); const cur = sol.map((row, r) => row.map((v, c) => given(r, c) ? v : 0)), D = symDraw(cur, n); let fin = false; window.__dbg = { sol, cur };
+      axes.forEach(k => { const [x1, y1, x2, y2] = D.lines[k]; D.svg.append(sv('line', { x1, y1, x2, y2, stroke: '#f59f00', 'stroke-width': 7, 'stroke-dasharray': '14 10', 'stroke-linecap': 'round', 'pointer-events': 'none' })); });
+      D.rects.forEach((rc, i) => { const r = Math.floor(i / n), c = i % n; if (given(r, c)) return rc.setAttribute('fill', sol[r][c] ? '#7048e8' : '#f1f3f5'); tap(rc, () => { if (fin) return; cur[r][c] = cur[r][c] ? 0 : 1; rc.setAttribute('fill', cur[r][c] ? '#f59f00' : '#fff'); if (cur.every((row, a) => row.every((v, b) => v === sol[a][b]))) { fin = true; done(true); } }); });
+      page.append(el('h2', { class: 'bigq' }, axes.length === 2 ? 'Finish it across both mirror lines.' : 'Finish the other half in the mirror.'), el('p', { class: 'sub' }, 'Tap squares to fill them. Tap again to clear.'), D.svg);
+    });
+  }
+});

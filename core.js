@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 4;
+const VERSION = 5;
 // ================= helpers
 const $ = (s, r = document) => r.querySelector(s);
 function el(tag, attrs = {}, ...kids) {
@@ -40,7 +40,7 @@ const PAL = ['#ff6b6b', '#ffa94d', '#fcc419', '#51cf66', '#339af0', '#9775fa', '
 const App = { games: [], cur: null, player: -1, parent: false };
 // keys starting g_ are shared; everything else belongs to the current player
 const store = {
-  key(k) { return 'pb_' + (k.startsWith('g_') ? k : 'u' + App.player + '_' + k); },
+  key(k) { return 'pb5_' + (k.startsWith('g_') ? k : 'u' + App.player + '_' + k); },
   get(k, d) { try { const v = localStorage.getItem(this.key(k)); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(this.key(k), JSON.stringify(v)); } catch (e) { } }
 };
@@ -53,55 +53,108 @@ function fracG(x, y, n, d, fs = 26, fill = '#222') {
     sv('text', { x, y: y + fs * 0.92, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': 800, fill, text: d }));
 }
 function shakeEl(node) { node.classList.remove('shake'); void node.getBoundingClientRect(); node.classList.add('shake'); }
+const median = a => { if (!a || !a.length) return 0; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+function mulberry(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const icon = n => 'assets/icons/' + n + '.webp';
+const avatarSrc = a => a && a !== 'guest' ? 'assets/avatars/' + a + '.webp' : icon('guest');
+const AVATARS = Array.from({ length: 30 }, (_, i) => 'h' + String(i).padStart(2, '0'));
 
 // ================= feedback and voice
 let toastT = 0;
 function toast(msg, ok = true) {
   const t = $('#toast'); t.textContent = msg; t.className = ok ? '' : 'bad'; t.style.opacity = 1;
-  clearTimeout(toastT); toastT = setTimeout(() => t.style.opacity = 0, 1700);
+  clearTimeout(toastT); toastT = setTimeout(() => t.style.opacity = 0, 2000);
 }
 function confetti() {
-  const c = $('#confetti'), em = ['⭐', '🎉', '✨', '🌟', '🎈', '💜', '💚', '🧡'];
+  const c = $('#confetti'), em = ['7', '+', 'x', '=', '3', '×', 'A', '9', '?', '½'], col = ['#ff8a65', '#4dd9c0', '#ffd24a', '#a79bff', '#ff6f91', '#5ec8ff'];
   for (let i = 0; i < 26; i++) {
-    const s = el('span', { style: `left:${Math.random() * 100}%;animation-delay:${Math.random() * 0.5}s;font-size:${22 + Math.random() * 22}px` }, pick(em));
+    const s = el('span', { style: `left:${Math.random() * 100}%;animation-delay:${Math.random() * 0.5}s;font-size:${18 + Math.random() * 16}px;font-weight:900;color:#1f2a44;background:${pick(col)};border-radius:10px;padding:2px 9px;border:2px solid #1f2a44` }, pick(em));
     c.append(s); setTimeout(() => s.remove(), 2600);
   }
 }
 const CHEERS = ['Brilliant!', 'You did it!', 'Super work!', 'Amazing!', 'Fantastic!', 'Great thinking!'];
 function speak(text) {
   try {
-    if (!window.speechSynthesis || store.get('g_cfg', {}).mute) return;
+    if (!window.speechSynthesis || CFG().mute) return;
     speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(String(text)); u.lang = 'en-US'; u.rate = 0.85; u.pitch = 1.1; speechSynthesis.speak(u);
   } catch (e) { }
 }
 function stopSpeak() { try { window.speechSynthesis && speechSynthesis.cancel(); } catch (e) { } }
+function confirmBox(title, text, yes, no, cb) {
+  const g = el('div', { class: 'gate' }); const close = v => { g.remove(); cb && cb(v); };
+  g.append(el('div', { class: 'card', style: 'max-width:480px;text-align:center' }, el('h3', {}, title), text ? el('p', { class: 'big' }, text) : null,
+    el('div', { class: 'row', style: 'justify-content:center' }, el('button', { class: 'pill g', id: 'cbNo', onclick: () => close(false) }, no), el('button', { class: 'pill s', id: 'cbYes', onclick: () => close(true) }, yes))));
+  document.body.append(g);
+}
 
-// ================= settings, rewards (Magen David segments) and tracking
-const CFG = () => Object.assign({ ups: 5, funCost: 1, cap: 0 }, store.get('g_cfg', {}));
+// ================= players, settings, coins, tracking
+const CFG = () => Object.assign({ fun1: 10, fun2: 20, mute: false }, store.get('g_cfg', {}));
 const players = () => store.get('g_players', []);
-const RATES = {}, RATE_LABEL = {};
-function rateFor(key) { const o = store.get('g_rates', {}); return key in o ? +o[key] : (key in RATES ? RATES[key] : 1); }
-function wallet() { const u = store.get('units', 0), c = CFG(), per = 6 * c.ups; return { units: u, stars: Math.floor(u / per), segs: Math.floor((u % per) / c.ups) }; }
-const today = () => new Date().toISOString().slice(0, 10);
-function addUnits(n) {
-  if (!(n > 0) || App.player < 0) return 0;
-  const c = CFG(), h = store.get('hist', {}), d = today(), cap = c.cap * 6 * c.ups;
-  if (cap > 0 && (h[d] || 0) >= cap) return 0;
-  const before = wallet().stars; store.set('units', store.get('units', 0) + n); h[d] = (h[d] || 0) + n; store.set('hist', h); drawWallet(true);
-  if (wallet().stars > before) { confetti(); toast('A whole star! ✡'); }
+const me = () => players()[App.player] || null;
+function bandOf(p) { p = p || me(); if (!p) return 1; if (p.band != null && p.band !== '') return +p.band; const a = +p.age || 7; return a <= 6 ? 0 : a <= 8 ? 1 : 2; }
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+const live = () => App.player >= 0 && !App.parent;
+const coins = () => store.get('coins', 0);
+function addCoins(n) {
+  n = Math.round(n); if (!(n > 0) || !live()) return 0;
+  store.set('coins', coins() + n); const h = store.get('hist', {}), d = today(); h[d] = (h[d] || 0) + n; store.set('hist', h); drawCoins(true);
+  const slot = [...document.querySelectorAll('.coinSlot')].find(s => s.offsetParent);
+  if (slot) { const r = slot.getBoundingClientRect(), p = el('div', { class: 'plus', style: `left:${r.left + r.width / 2 - 14}px;top:${r.bottom - 4}px` }, '+' + n); document.body.append(p); setTimeout(() => p.remove(), 1000); }
   return n;
 }
-function spendStars(n) { const c = CFG(), cost = n * 6 * c.ups, u = store.get('units', 0); if (u < cost) return false; store.set('units', u - cost); drawWallet(); return true; }
-function track(id, field, n = 1) { if (App.player < 0 || !(n > 0)) return; const s = store.get('stats', {}); const r = s[id] = s[id] || { right: 0, wrong: 0, wins: 0, plays: 0 }; r[field] = (r[field] || 0) + n; store.set('stats', s); }
-function trackMiss(key, d = 1) { if (!key || App.player < 0) return; const m = store.get('miss', {}); m[key] = Math.max(0, (m[key] || 0) + d); if (!m[key]) delete m[key]; store.set('miss', m); }
-function starSVG(segs, size = 44) {
-  const s = sv('svg', { viewBox: '-52 -52 104 104', width: size, height: size, style: 'vertical-align:middle;flex:0 0 auto' }), R = 48, r = R / Math.sqrt(3), P = (rad, deg) => [rad * Math.cos(deg * Math.PI / 180), rad * Math.sin(deg * Math.PI / 180)];
-  for (let i = 0; i < 6; i++) s.append(sv('polygon', { points: [P(R, -90 + 60 * i), P(r, -120 + 60 * i), P(r, -60 + 60 * i)].map(p => p.join(',')).join(' '), fill: i < segs ? '#fcc419' : '#fff', 'fill-opacity': i < segs ? 1 : .55, stroke: '#e67700', 'stroke-width': 4, 'stroke-linejoin': 'round' }));
-  s.append(sv('polygon', { points: [0, 1, 2, 3, 4, 5].map(i => P(r, -120 + 60 * i).join(',')).join(' '), fill: segs >= 6 ? '#fcc419' : '#fff9db', stroke: '#e67700', 'stroke-width': 4, 'stroke-linejoin': 'round' }));
-  return s;
+function spendCoins(n) { if (App.parent) return true; if (coins() < n) return false; store.set('coins', coins() - n); drawCoins(); return true; }
+function coinNode(sm) { return el('span', { class: 'coin' + (sm ? ' sm' : '') }, el('i'), el('b', {}, String(coins()))); }
+function drawCoins(pop) { document.querySelectorAll('.coinSlot').forEach(n => { n.innerHTML = ''; if (App.player >= 0) { const c = coinNode(n.dataset.sm || PHONE); n.append(c); if (pop) c.classList.add('pop'); } }); }
+function funCost(g) { const c = CFG(); return (store.get('fun_' + today(), 0) ? c.fun2 : c.fun1) * (g.costMul || 1); }
+function track(id, field, n = 1) { if (!live() || !(n > 0)) return; const s = store.get('stats', {}); const r = s[id] = s[id] || { right: 0, wrong: 0, wins: 0, plays: 0 }; r[field] = (r[field] || 0) + n; store.set('stats', s); }
+function trackMiss(key, d = 1) { if (!key || !live()) return; const m = store.get('miss', {}); m[key] = Math.max(0, (m[key] || 0) + d); if (!m[key]) delete m[key]; store.set('miss', m); }
+// spaced revision of single facts: right answers push a fact further into the future, a miss brings it straight back
+const Facts = {
+  all: () => store.get('facts', {}),
+  note(key, ok) {
+    if (!key || !live()) return; const f = this.all(), e = f[key] || { g: 0, n: 0, w: 0 };
+    if (ok) { e.g = e.g ? Math.min(e.g * 3, 30) : 1; e.due = Date.now() + e.g * 864e5; } else { e.g = 0; e.due = Date.now(); e.w++; }
+    e.n++; f[key] = e; store.set('facts', f);
+  },
+  due(prefix) { const f = this.all(), now = Date.now(); return Object.keys(f).filter(k => k.startsWith(prefix) && f[k].due <= now).sort((a, b) => f[b].w - f[a].w); },
+  slipped() { const f = this.all(); return Object.keys(f).filter(k => f[k].g === 0 && f[k].w > 0).sort((a, b) => f[b].w - f[a].w); },
+  worst(prefix) { const f = this.all(); return Object.keys(f).filter(k => k.startsWith(prefix) && f[k].w > 0).sort((a, b) => f[b].w - f[a].w); }
+};
+// ================= difficulty dial: a hidden number per game, 1.0 up to (levels + 0.9)
+function levelsOf(g, b) { const L = g.levels; if (!L) return ['']; if (Array.isArray(L)) return L; b = b == null ? bandOf() : b; return L[b] || L[1] || L[2] || L[0] || ['']; }
+function dialGet(g) {
+  const n = levelsOf(g).length; let v = store.get('dial', {})[g.id]; if (v == null) v = 1;
+  const pin = store.get('pin', {})[g.id]; if (pin != null) v = pin;
+  const cap = store.get('cap', {})[g.id]; if (cap != null) v = Math.min(v, cap + 0.9);
+  return Math.max(1, Math.min(n + 0.9, v));
 }
-function walletNode(size) { const w = wallet(); return el('span', { class: 'wallet' }, starSVG(w.segs, size), el('b', {}, '× ' + w.stars)); }
-function drawWallet(pop) { document.querySelectorAll('.walletSlot').forEach(n => { n.innerHTML = ''; if (App.player >= 0) { const w = walletNode(n.dataset.size || 38); n.append(w); if (pop) w.classList.add('pop'); } }); }
+function dialSet(g, v) {
+  if (!live()) return; const d = store.get('dial', {}), n = levelsOf(g).length; v = Math.round(Math.max(1, Math.min(n + 0.9, v)) * 100) / 100; d[g.id] = v; store.set('dial', d);
+  const s = store.get('shown', {}); s[g.id] = Math.max(s[g.id] || 1, Math.floor(v)); store.set('shown', s);
+  const h = store.get('dialh', {}); (h[g.id] = h[g.id] || []).push(v); if (h[g.id].length > 12) h[g.id].shift(); store.set('dialh', h);
+}
+const shownLevel = g => Math.max(store.get('shown', {})[g.id] || 1, Math.floor(dialGet(g)));
+// ================= algebra chapters unlock the other games
+const chapN = () => store.get('chapN', 0);
+function isOpen(g) { return App.parent || bandOf() === 0 || !g.chapter || g.chapter <= chapN(); }
+function passChapter(n) { if (!live() || n <= chapN()) return []; store.set('chapN', n); return App.games.filter(g => g.chapter === n && g.bands.includes(bandOf()) && !g.sub); }
+// ================= daily quest: three boards, one from each of three games
+function quest() {
+  let q = store.get('quest', null);
+  if (!q || q.d !== today()) {
+    const b = bandOf(), open = App.games.filter(g => !g.fun && !g.sub && g.bands.includes(b) && isOpen(g)).map(g => g.id);
+    let ids = ['alg', 'addtri', 'timestri'].filter(i => open.includes(i)); ids = ids.concat(sample(open.filter(i => !ids.includes(i)), 3)).slice(0, 3);
+    q = { d: today(), ids, done: [], paid: false }; store.set('quest', q);
+  }
+  return q;
+}
+function questDone(id) {
+  if (!live()) return; const q = quest(); if (!q.ids.includes(id) || q.done.includes(id)) return;
+  q.done.push(id); if (q.done.length === q.ids.length && !q.paid) { q.paid = true; setTimeout(() => { toast('Daily quest done! 10 extra coins.'); addCoins(10); }, 2300); }
+  store.set('quest', q);
+}
+function applyTheme() { const t = store.get('g_theme', null), dark = t ? t === 'night' : matchMedia('(prefers-color-scheme: dark)').matches; document.body.className = dark ? 'night' : 'day'; const m = $('meta[name=theme-color]'); if (m) m.content = dark ? '#1a2140' : '#f6efe2'; }
+function toggleTheme() { store.set('g_theme', document.body.classList.contains('night') ? 'day' : 'night'); applyTheme(); }
 
 // ================= handwriting recogniser ($P point cloud) that also learns from corrections
 const Reco = (() => {
@@ -184,7 +237,7 @@ const Reco = (() => {
 })();
 
 // ================= input pad: draw or tap
-const KEYS = { num: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'], sign: ['+', '−', '×', '='], cmp: ['<', '>', '='] };
+const KEYS = { num: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'], sign: ['+', '−', '×', '÷', '='], cmp: ['<', '>', '='] };
 let padResolve = null;
 function askInput(kind, cur = '', maxLen = 3) {
   return new Promise(resolve => {
@@ -202,7 +255,7 @@ function askInput(kind, cur = '', maxLen = 3) {
       alt.innerHTML = ''; if (!list || !list.length) return; alt.append('Not right? ');
       list.forEach(ch => alt.append(el('button', { class: 'key alt', onpointerdown: e => { e.preventDefault(); clearTimeout(accT); if (lastStrokes) Reco.learn(ch, lastStrokes); val = single ? ch : val.slice(0, -1) + ch; show(); setAlt(null); if (single) done(val); } }, ch)));
     };
-    keys.innerHTML = ''; keys.className = single ? 'few' : ''; setAlt(null);
+    keys.innerHTML = ''; keys.className = single && KEYS[kind].length < 5 ? 'few' : ''; setAlt(null);
     KEYS[kind].forEach(k => keys.append(el('button', { class: 'key', onpointerdown: e => { e.preventDefault(); setAlt(null); put(k); if (single) done(val); } }, k)));
     $('#padDel').onpointerdown = e => { e.preventDefault(); clearTimeout(accT); val = single ? '' : val.slice(0, -1); fresh = false; show(); clear(); setAlt(null); };
     $('#padOk').onpointerdown = e => { e.preventDefault(); done(val); };
@@ -227,100 +280,249 @@ function askInput(kind, cur = '', maxLen = 3) {
 }
 
 // ================= app shell
+const GROUPS = ['Algebra', 'My games', 'Numbers', 'Words', 'Puzzles', 'Patterns', 'Fun games'];
+const GCOL = { Algebra: 't4', 'My games': 't3', Numbers: 't1', Words: 't2', Puzzles: 't3', Patterns: 't5', 'Fun games': 't4' };
 function register(g) {
-  App.games.push(g);
-  if (g.rateMap) for (const k in g.rateMap) { RATES[g.id + '|' + k] = g.rateMap[k]; RATE_LABEL[g.id + '|' + k] = g.name + ': ' + (g.rateNames ? g.rateNames[k] : k); }
-  else if (!g.fun) (g.levels || ['']).forEach((lv, i) => { RATES[g.id + '|' + i] = (g.rates || [1, 2, 3, 4])[i] || 1; RATE_LABEL[g.id + '|' + i] = g.name + (lv ? ': ' + lv : ''); });
+  g.bands = g.bands || [1, 2]; if (g.chapter == null) g.chapter = g.bands.includes(0) && g.bands.length === 1 ? 0 : 1;
+  g.color = g.color || GCOL[g.group] || 't1'; App.games.push(g);
 }
-function stars(id) { return (store.get('stats', {})[id] || {}).wins || 0; }
+const gameById = id => App.games.find(g => g.id === id);
+function tileFor(g, o = {}) {
+  const locked = !isOpen(g), sub = o.sub || (g.fun ? 'Costs ' + funCost(g) + ' coins' : g.folder ? '' : 'Level ' + shownLevel(g));
+  return el('button', { class: 'tile' + (locked ? ' lock' : '') + (o.wide ? ' wide' : ''), 'data-id': g.id, style: `background:var(--${g.color})`, onclick: () => locked ? toast('Finish algebra chapter ' + g.chapter + ' to open this.', false) : openGame(g, o.from) },
+    el('img', { src: icon(g.icon), alt: '' }), el('div', {}, el('div', { class: 'nm' }, g.name), el('div', { class: 'st' }, locked ? 'Opens after chapter ' + g.chapter : sub)));
+}
+let resumeTried = {};
 function showHome() {
-  if (padResolve) padResolve(null); stopSpeak();
+  if (padResolve) padResolve(null); stopSpeak(); stopClock();
   App.cur = null; $('#game').hidden = true; const h = $('#home'); h.hidden = false; h.innerHTML = ''; h.scrollTop = 0;
   const P = players();
   if (!P.length) return setupScreen(h);
+  if (P.length === 1 && App.player < 0) App.player = 0;
   if (App.player < 0 || !P[App.player]) { App.player = -1; return whoScreen(h); }
-  const me = P[App.player], age = +me.age || 7;
-  h.append(el('div', { class: 'me' }, avatarSVG(me.avatar, PHONE ? 60 : 84), el('div', { style: 'flex:1;min-width:0' }, el('h1', {}, me.name), el('span', { class: 'walletSlot', 'data-size': PHONE ? 40 : 52 })),
-    el('button', { class: 'pill s', onclick: () => { App.player = -1; App.parent = false; showHome(); } }, '👥 Switch'), el('button', { class: 'pill s', onclick: () => parentGate(showParent) }, App.parent ? '🔓 Parent' : '🔒')));
-  if (App.parent) h.append(el('p', { class: 'sub', style: 'background:#fff3bf;border-radius:12px;padding:8px 12px' }, 'Parent mode is on: every game is shown and fun games are free.'));
-  const list = App.games.filter(g => App.parent || g.fun || (g.little ? age <= 6 : age >= 6));
-  for (const gr of [...new Set(list.map(g => g.group))]) {
-    h.append(el('h2', {}, gr));
-    const box = el('div', { class: 'tiles' });
-    list.filter(g => g.group === gr).forEach(g => {
-      const n = stars(g.id);
-      box.append(el('button', { class: 'tile', style: `background:${g.color}`, onclick: () => openGame(g) },
-        el('div', { class: 'em' }, g.emoji), el('div', { class: 'nm' }, g.name), el('div', { class: 'st' }, g.fun ? `costs ✡ × ${CFG().funCost}` : n ? '🏆 ' + n : '')));
-    });
+  const p = me(), b = bandOf();
+  // an unfinished board from last time comes back, so closing the app is not a free way out
+  const op = store.get('open', null);
+  if (op && !App.parent && !resumeTried[App.player]) { resumeTried[App.player] = 1; const g = gameById(op.id); if (g && op.got > 0 && isOpen(g)) { setTimeout(() => toast('Back to your puzzle.'), 300); return openGame(g, null, op); } }
+  resumeTried[App.player] = 1;
+  h.append(el('div', { class: 'me' }, el('img', { class: 'av', src: avatarSrc(p.avatar), alt: '' }), el('div', { class: 'who' }, el('h1', {}, p.name)), el('span', { class: 'coinSlot' }),
+    el('button', { class: 'rnd', id: 'btnTheme', 'aria-label': 'Day or night', onclick: toggleTheme }, document.body.classList.contains('night') ? '🌙' : '☀️'),
+    P.length > 1 ? el('button', { class: 'rnd', id: 'btnSwitch', 'aria-label': 'Switch player', onclick: () => { App.player = -1; App.parent = false; showHome(); } }, el('img', { src: icon('guest'), alt: '' })) : null,
+    el('button', { class: 'rnd', id: 'btnParent', 'aria-label': 'Parent', onclick: () => App.parent ? showParent() : parentGate(showParent) }, el('img', { src: icon(App.parent ? 'parentkey' : 'padlock'), alt: '' }))));
+  if (App.parent) h.append(el('p', { class: 'note' }, 'Parent mode is on: every game is open and free, and nothing is recorded. ', el('button', { class: 'pill s', style: 'padding:4px 12px;font-size:15px', onclick: () => { App.parent = false; showHome(); } }, 'Leave parent mode')));
+  const mine = App.games.filter(g => !g.sub && (g.bands.includes(b) || App.parent));
+  if (!App.parent) {
+    const q = quest(); if (q.ids.length) h.append(el('div', { class: 'quest' }, el('img', { src: icon('quest'), alt: '' }), el('span', {}, q.paid ? 'Daily quest done!' : 'Daily quest: finish one board of each for 10 coins'),
+      ...q.ids.map(id => { const g = gameById(id); return g ? el('span', { class: 'q' + (q.done.includes(id) ? ' done' : '') }, g.name) : null; })));
+  }
+  const alg = mine.find(g => g.id === 'alg');
+  if (alg) { const n = chapN(); h.append(el('div', { class: 'tiles', style: 'margin-top:16px' }, tileFor(alg, { wide: true, sub: n >= 12 ? 'All 12 chapters done' : 'Chapter ' + (n + 1) + ' of 12' + (alg.chapterName ? ': ' + alg.chapterName(n + 1) : '') }))); }
+  const open = mine.filter(g => g !== alg && isOpen(g)), next = mine.filter(g => !isOpen(g) && g.chapter === chapN() + 1), later = mine.filter(g => !isOpen(g) && g.chapter > chapN() + 1);
+  for (const gr of GROUPS) {
+    const L = open.filter(g => g.group === gr); if (!L.length) continue;
+    h.append(el('h2', {}, gr === 'Fun games' ? 'Fun games (these cost coins)' : gr)); h.append(el('div', { class: 'tiles' }, L.map(g => tileFor(g))));
+  }
+  if (next.length || later.length) {
+    h.append(el('h2', {}, 'Still locked')); const box = el('div', { class: 'tiles' }); next.forEach(g => box.append(tileFor(g)));
+    if (later.length) box.append(el('div', { class: 'tile mys' }, el('img', { src: icon('mysterybox'), alt: '' }), el('div', { class: 'nm' }, later.length + ' more to discover')));
     h.append(box);
   }
-  h.append(el('p', { class: 'ver' }, 'Puzzle Box version ' + VERSION)); drawWallet();
+  h.append(el('p', { class: 'ver' }, 'Puzzle Box version ' + VERSION)); drawCoins();
 }
-function openGame(g) {
+let clockT = 0;
+function stopClock() { clearInterval(clockT); clockT = 0; const c = $('#clock'); if (c) c.hidden = true; }
+function openGame(g, from, resume) {
   App.cur = g; $('#home').hidden = true; $('#game').hidden = false;
-  $('#title').textContent = g.emoji + ' ' + g.name; $('#bar').style.background = g.color;
-  const nl = (g.levels || [1]).length;
+  $('#title').textContent = g.name; $('#gicon').src = icon(g.icon);
+  const b = bandOf(), names = levelsOf(g), nl = names.length;
   const ctx = {
-    game: g, stage: $('#stage'), level: Math.min(store.get('lv_' + g.id, g.ageLevel ? g.ageLevel(+(players()[App.player] || {}).age || 7) : 0), nl - 1), _check: null, _new: null, wrongs: 0, checked: false, paid: false, prompt: '',
-    status(t) { const s = $('#status'); s.innerHTML = ''; s.append(...[].concat(t)); if (ctx.prompt) s.prepend(el('button', { class: 'pill o', style: 'padding:6px 12px', onclick: () => speak(ctx.prompt) }, '🔊')); },
-    say(t) { ctx.prompt = t; speak(t); },
+    game: g, stage: $('#stage'), band: b, names, nl, level: 0, frac: 0, manual: null, wrongs: 0, got: 0, total: 0, won: false, coinsHere: 0, checked: false, paid: false, prompt: '', timed: false, seed: 0, t0: 0, _skip: 0, _check: null, _new: null,
+    status(t) { const s = $('#status'); s.innerHTML = ''; s.append(...[].concat(t)); if (ctx.prompt) s.prepend(el('button', { class: 'pill o', style: 'padding:6px 12px', onclick: () => speak(ctx.prompt) }, '🔊')); offerClock(); },
+    say(t) { ctx.prompt = t; if (b === 0 || g.voice) speak(t); },
     setCheck(fn) { ctx._check = fn; $('#btnCheck').hidden = !fn; },
     setNew(fn) { ctx._new = fn; },
-    // pay for n correct items; three wrong tries on one puzzle stops its payouts
+    goal(n) { ctx.total = n; },
+    // which level one item on this board comes from: mostly the dial's level, sometimes the next one up, and about one in four from below as revision
+    pickLevel() { const r = Math.random(); if (ctx.level > 0 && r < 0.25) return { l: RI(0, ctx.level - 1), rev: true }; if (ctx.level < nl - 1 && Math.random() < ctx.frac) return { l: ctx.level + 1, rev: false }; return { l: ctx.level, rev: false }; },
+    // pay for n right answers. Wrong answers never cost anything
     earn(n = 1, o = {}) {
-      track(g.id, 'right', n); if (o.key) trackMiss(o.key, -1);
-      if (o.guard !== false && ctx.wrongs >= 3) return 0;
-      return addUnits(rateFor(g.id + '|' + (o.rate != null ? o.rate : ctx.level)) * n);
+      track(g.id, 'right', n); if (o.key) { trackMiss(o.key, -1); Facts.note(o.key, true); }
+      ctx.got += n; saveOpen(); if (ctx._skip > 0) { ctx._skip -= n; return 0; }
+      const c = (o.coins != null ? o.coins : (o.l != null ? o.l : ctx.level) + 1) * n; ctx.coinsHere += c; return addCoins(c);
     },
-    miss(key) { ctx.wrongs++; track(g.id, 'wrong'); trackMiss(key || null); if (ctx.wrongs === 3) toast('Slow down and think. No more star pieces on this one.', false); },
-    // for games with a Check button: only the first check of a puzzle pays
-    grade(ok, bad) { if (ctx.checked) return; ctx.checked = true; track(g.id, 'wrong', bad); if (bad) ctx.wrongs += bad; track(g.id, 'right', ok); addUnits(rateFor(g.id + '|' + ctx.level) * ok); },
+    miss(key) { ctx.wrongs++; track(g.id, 'wrong'); if (key) { trackMiss(key); Facts.note(key, false); } },
+    // for games with a Check button: each newly right answer pays once; wrong ones only count on the first check
+    grade(ok, bad) { if (!ctx.checked && bad) { track(g.id, 'wrong', bad); ctx.wrongs += bad; } ctx.checked = true; const inc = ok - ctx._best; if (inc > 0) { ctx._best = ok; ctx.earn(inc); } },
     win(msg) {
+      if (ctx.won) return; ctx.won = true; store.set('open', null); const T = (Date.now() - ctx.t0) / 1000;
       confetti(); toast(msg || pick(CHEERS)); track(g.id, 'wins');
-      if (g.levels && !g.fun) {
-        const k = 'streak_' + g.id + '_' + ctx.level, s = ctx.wrongs === 0 ? store.get(k, 0) + 1 : 0; store.set(k, s);
-        if (s >= 3 && ctx.level < nl - 1) { store.set(k, 0); ctx.level++; store.set('lv_' + g.id, ctx.level); setTimeout(() => toast('Level up! Next one is harder.'), 1800); }
+      if (!g.fun && live()) {
+        if (!g.noBonus) { const bonus = 2 * (ctx.level + 1); ctx.coinsHere += bonus; setTimeout(() => addCoins(bonus), 500); }
+        const key = g.id + '|' + ctx.level, tm = store.get('tm', {}), med = (tm[key] || []).length >= 2 ? median(tm[key]) : 0;
+        if (ctx.timed) clockWon(key, T); else if (clockT === 0 && ctx.clockLost) { }
+        if (ctx.manual == null && !g.noDial) {
+          const bc = store.get('bc', {}), n = bc[g.id] || 0; bc[g.id] = n + 1; store.set('bc', bc);
+          const clean = ctx.wrongs === 0, d = ctx.wrongs >= 3 ? -0.2 : clean ? (n < 3 ? 1 : med && T < med ? 0.3 : 0.1) : ctx.wrongs === 1 ? 0.05 : 0;
+          const before = shownLevel(g); dialSet(g, dialGet(g) + d); if (shownLevel(g) > before) setTimeout(() => toast('Level ' + shownLevel(g) + '! The next one is harder.'), 1900);
+        }
+        if (ctx.wrongs === 0 && !ctx.timed) { (tm[key] = tm[key] || []).push(Math.round(T)); if (tm[key].length > 5) tm[key].shift(); store.set('tm', tm); }
+        questDone(g.sub || g.id);
       }
-      if (!g.noNew) setTimeout(() => { const s = $('#status'); if (!s.querySelector('.next')) s.append(el('button', { class: 'pill g next', onclick: () => $('#btnNew').click() }, g.fun ? 'Play again ▶' : 'Next puzzle ▶')); }, 80);
+      stopClock();
+      if (!g.noNew) setTimeout(() => { const s = $('#status'); if (!s.querySelector('.next')) s.append(el('button', { class: 'pill g next', onclick: () => go(false) }, g.fun ? 'Play again ▶' : 'Next puzzle ▶')); }, 80);
     },
     restart() { start(); }
   };
-  function start() {
-    if (padResolve) padResolve(null); stopSpeak();
-    ctx.stage.innerHTML = ''; ctx.stage.scrollTop = 0; ctx.setCheck(null); ctx._new = null; ctx.prompt = ''; ctx.wrongs = 0; ctx.checked = false; ctx.status('');
+  if (g.fun) ctx.manual = Math.min(store.get('fl_' + g.id, 0), nl - 1);
+  const saveOpen = () => { if (live() && !g.fun && !g.noResume && !ctx.won) store.set('open', { id: g.id, seed: ctx.seed, got: ctx.got, level: ctx.level, frac: ctx.frac }); };
+  // ---- the clock: an extra ladder at each level. Each win shortens it, two misses ease it
+  const ckey = () => g.id + '|' + ctx.level;
+  function clockState() {
+    const all = store.get('ck', {}), k = ckey(); if (all[k]) return all[k];
+    const tm = (store.get('tm', {})[k] || []); if (tm.length < 2) return null;
+    const t0 = Math.max(8, Math.round(median(tm) * 0.9 * (b === 2 ? 0.8 : 1))); return { t: t0, t0, floor: Math.max(5, Math.round(t0 * 0.4)), miss: 0, fresh: true };
+  }
+  function offerClock() {
+    if (b === 0 || g.fun || g.noClock || !live() || ctx.timed || ctx.got || ctx.won || ctx.checked || ctx.manual != null) return; const cs = clockState(); if (!cs) return;
+    const s = $('#status'); if (s.querySelector('.clk')) return; const mast = store.get('mast', {})[ckey()];
+    s.append(el('button', { class: 'pill b clk', onclick: () => { ctx.timed = true; start(); } }, el('img', { src: icon('clock'), alt: '', style: 'width:22px;height:22px;vertical-align:-4px;margin-right:4px' }), mast ? 'Mastered. Race again' : 'Beat the clock: ' + cs.t + ' s'));
+  }
+  function runClock() {
+    const cs = clockState(); if (!cs) { ctx.timed = false; return; } const bar = $('#clock'), fill = bar.firstElementChild; bar.hidden = false; const end = Date.now() + cs.t * 1000;
+    clearInterval(clockT); clockT = setInterval(() => {
+      const left = (end - Date.now()) / (cs.t * 1000); fill.style.transform = `scaleX(${Math.max(0, left)})`;
+      if (left <= 0) { stopClock(); ctx.timed = false; ctx.clockLost = true; const all = store.get('ck', {}), k = ckey(); cs.fresh = false; cs.miss++; if (cs.miss >= 2) { cs.t = Math.min(cs.t0, Math.round(cs.t / 0.9)); cs.miss = 0; } all[k] = cs; store.set('ck', all); toast('Time is up. Finish it for the normal coins.', false); }
+    }, 150);
+  }
+  function clockWon(k) {
+    const all = store.get('ck', {}), cs = clockState(); if (!cs) return; const span = Math.max(1, cs.t0 - cs.floor), pct = 25 + 75 * Math.min(1, (cs.t0 - cs.t) / span), extra = Math.max(1, Math.round(ctx.coinsHere * pct / 100));
+    setTimeout(() => { toast('You beat the clock! ' + extra + ' bonus coins.'); addCoins(extra); }, 1300);
+    if (cs.t <= cs.floor) { const m = store.get('mast', {}); if (!m[k]) { m[k] = 1; store.set('mast', m); setTimeout(() => toast('Level mastered!'), 2600); } }
+    cs.fresh = false; cs.miss = 0; cs.t = Math.max(cs.floor, Math.round(cs.t * 0.9)); all[k] = cs; store.set('ck', all);
+  }
+  function start(keep) {
+    if (padResolve) padResolve(null); stopSpeak(); stopClock();
+    ctx.stage.innerHTML = ''; ctx.stage.scrollTop = 0; ctx.setCheck(null); ctx._new = null; ctx.prompt = ''; ctx.wrongs = 0; ctx.checked = false; ctx.got = 0; ctx.total = 0; ctx.won = false; ctx.coinsHere = 0; ctx.clockLost = false; ctx._skip = 0; ctx._best = 0;
+    if (keep) { ctx.level = Math.min(keep.level, nl - 1); ctx.frac = keep.frac || 0; ctx.seed = keep.seed; ctx._skip = keep.got; }
+    else { const d = ctx.manual != null ? ctx.manual + 1 : dialGet(g); ctx.level = Math.min(nl - 1, Math.floor(d) - 1); ctx.frac = d - Math.floor(d); ctx.seed = (Math.random() * 4294967296) >>> 0; }
     const lv = $('#levels'); lv.innerHTML = '';
-    (g.levels || []).forEach((name, i) => lv.append(el('button', { class: 'chip' + (i === ctx.level ? ' on' : ''), onclick: () => { ctx.level = i; store.set('lv_' + g.id, i); start(); } }, name)));
+    if ((App.parent || g.fun) && nl > 1) names.forEach((name, i) => lv.append(el('button', { class: 'chip' + (i === ctx.level ? ' on' : ''), onclick: () => { ctx.manual = i; if (g.fun) store.set('fl_' + g.id, i); start(); } }, name)));
+    else if (!g.fun && !g.folder && nl > 1) lv.append(el('span', { class: 'chip on' }, (store.get('mast', {})[ckey()] ? '🏅 ' : '') + 'Level ' + (ctx.level + 1) + (names[ctx.level] ? ': ' + names[ctx.level] : '')));
     $('#btnNew').hidden = !!g.noNew; $('#btnNew').textContent = PHONE ? '🔄 New' : '🔄 New puzzle';
+    ctx.status('');
     if (g.fun && !App.parent && !ctx.paid) {
-      const cost = CFG().funCost, w = wallet(), can = w.stars >= cost; lv.innerHTML = ''; $('#btnNew').hidden = true;
-      ctx.stage.append(el('div', { class: 'card', style: 'text-align:center;max-width:520px' }, starSVG(can ? 6 : w.segs, 120), el('h3', {}, can ? `Play for ${cost} star${cost > 1 ? 's' : ''}?` : `This game costs ${cost} star${cost > 1 ? 's' : ''}.`),
-        el('p', { class: 'big' }, can ? `You have ${w.stars}.` : `You have ${w.stars}. Earn star pieces by doing puzzles.`),
-        el('div', { class: 'row', style: 'justify-content:center' }, can ? el('button', { class: 'pill g', style: 'font-size:24px;padding:14px 30px', onclick: () => { if (spendStars(cost)) { ctx.paid = true; track(g.id, 'plays'); start(); } } }, 'Play ▶') : null, el('button', { class: 'pill s', onclick: showHome }, 'Back'))));
+      const cost = funCost(g), can = coins() >= cost; lv.innerHTML = ''; $('#btnNew').hidden = true;
+      ctx.stage.append(el('div', { class: 'card', style: 'text-align:center;max-width:520px' }, el('img', { src: icon(g.icon), alt: '', style: 'width:140px;height:140px' }), el('h3', {}, can ? `Play for ${cost} coins?` : `This game costs ${cost} coins.`),
+        el('p', { class: 'big' }, `You have ${coins()}. ` + (can ? 'The first fun game each day is cheaper.' : 'Earn coins by doing puzzles.')),
+        el('div', { class: 'row', style: 'justify-content:center' }, can ? el('button', { class: 'pill g', id: 'payPlay', style: 'font-size:24px;padding:14px 30px', onclick: () => { if (spendCoins(cost)) { store.set('fun_' + today(), store.get('fun_' + today(), 0) + 1); ctx.paid = true; track(g.id, 'plays'); start(); } } }, 'Play ▶') : null, el('button', { class: 'pill s', onclick: back }, 'Back'))));
       return;
     }
-    g.start(ctx);
+    ctx.t0 = Date.now();
+    const orig = Math.random; Math.random = mulberry(ctx.seed);     // the board comes from a seed, so it can be rebuilt exactly after the app is closed
+    try { g.start(ctx); } finally { Math.random = orig; }
+    if (ctx.timed) runClock();
   }
-  $('#btnNew').onclick = () => { ctx.paid = false; ctx._new ? ctx._new() : start(); };
+  // leaving a started board before 80% costs one coin; after that, or before the first right answer, it is free
+  function leave(then) {
+    const frac = ctx.total ? ctx.got / ctx.total : 0;
+    if (!live() || g.fun || g.noQuitFee || !ctx.got || ctx.won || frac >= 0.8) { store.set('open', null); return then(); }
+    confirmBox('Leave this puzzle?', coins() > 0 ? 'Leaving now costs 1 coin. Finish it and you keep everything.' : 'You are so close. Keep going!', 'Leave', 'Keep playing', yes => {
+      if (!yes) return; spendCoins(Math.min(1, coins())); store.set('open', null); if (ctx.manual == null && !g.noDial) dialSet(g, dialGet(g) - 0.2); then();
+    });
+  }
+  const back = () => from ? openGame(from) : showHome();
+  function go(ask) { const f = () => { ctx.paid = false; ctx.timed = false; ctx._new ? ctx._new() : start(); }; ask ? leave(f) : f(); }
+  $('#btnNew').onclick = () => go(true);
   $('#btnCheck').onclick = () => ctx._check && ctx._check();
-  $('#btnBack').onclick = showHome;
-  drawWallet(); start();
+  $('#btnBack').onclick = () => leave(back);
+  $('#btnBack').textContent = from ? '◀ Back' : '◀ Home';
+  drawCoins(); start(resume);
 }
 function board(ctx, w, h) { const s = sv('svg', { class: 'board', viewBox: `0 0 ${w} ${h}` }); ctx.stage.append(s); return s; }
 
-// ================= updates: look for a newer version whenever the app comes to the front
+// ================= splash: the box opens and letters, numbers and signs burst out
+function splash(newer) {
+  const old = $('#splash'); if (old) old.remove();
+  const cv = el('canvas'), txt = el('div', { class: 'spTxt' }), sp = el('div', { id: 'splash' }, cv, txt); document.body.append(sp);
+  const g = cv.getContext('2d'), INK = '#1f2a44', COLS = ['#ff8a65', '#4dd9c0', '#ffd24a', '#a79bff', '#ff6f91', '#5ec8ff', '#9be15d', '#ffffff'];
+  const LET = 'ABCDEFGHKMNPQRSTWYZabdeghkmnprt'.split(''), NUM = '0123456789'.split(''), SIGN = ['+', '−', '×', '÷', '=', '<', '>', '%', '½', '¼'], rnd = (a, b) => a + Math.random() * (b - a);
+  let W, H, D, S, BX, BY, t0, parts = [], raf = 0, last = 0, alive = true;
+  const TH = 0.60, PH = 0.50, cT = Math.cos(TH), sT = Math.sin(TH), cP = Math.cos(PH), sP = Math.sin(PH), BA = 100, BB = 100, BH = 128;
+  const P3 = (x, y, z) => [x * cT + z * sT, -y * cP + (-x * sT + z * cT) * sP];
+  function size() { D = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * D; cv.height = H * D; const land = W > H; S = Math.min(W, H) / 820; BX = land ? W * 0.29 : W * 0.5; BY = land ? H * 0.66 : H * 0.70; }
+  function begin() {
+    cancelAnimationFrame(raf); size(); parts = []; t0 = performance.now(); const n = 90;
+    for (let i = 0; i < n; i++) {
+      const r = i % 10, ch = r < 4 ? pick(NUM) : r < 7 ? pick(LET) : r < 9 ? pick(SIGN) : 'x', a = (W > H ? rnd(0.10, 0.72) : rnd(0.2, 0.8)) * Math.PI, spd = rnd(900, 2000) * S, sz = rnd(44, 78) * S;
+      parts.push({ ch, x: BX + rnd(-60, 60) * S, y: BY + 10 * S, vx: Math.cos(a) * spd * (W > H ? 1.9 : 1.1), vy: -Math.sin(a) * spd, sz, rot: rnd(-3, 3), vr: rnd(-9, 9), col: pick(COLS), round: Math.random() < .35, born: 1.25 + Math.random() * 0.45, ph: rnd(0, 6.3), fq: rnd(1.2, 2.4), amp: rnd(25, 70) * S, floor: H - sz * 0.5 - rnd(0, 34) * S, done: false, tw: rnd(0, 6.3) });
+    }
+    parts.sort((a, b) => a.sz - b.sz); last = t0; raf = requestAnimationFrame(frame);
+  }
+  function tile(p, night) {
+    const h = p.sz / 2; g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.scale(1, p.done ? 1 : 0.78 + 0.22 * Math.abs(Math.cos(p.tw + p.y / 90)));
+    const path = () => { g.beginPath(); if (p.round) g.arc(0, 0, h, 0, 6.3); else if (g.roundRect) g.roundRect(-h, -h, p.sz, p.sz, p.sz * .24); else g.rect(-h, -h, p.sz, p.sz); };
+    g.save(); g.translate(0, 5 * S); g.globalAlpha = .35; g.fillStyle = night ? '#0b0f20' : '#b9ab8d'; path(); g.fill(); g.restore();
+    g.fillStyle = p.col; path(); g.fill(); g.lineWidth = 3.5 * S; g.strokeStyle = INK; g.stroke();
+    g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = (p.ch === 'x' ? 'italic ' : '') + `900 ${p.sz * .64}px ui-rounded,"Arial Rounded MT Bold",Arial,sans-serif`; g.fillText(p.ch, 0, p.sz * .04); g.restore();
+  }
+  const poly = (pts, fill) => { g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.fillStyle = fill; g.fill(); g.stroke(); };
+  function flap(p1, p2, n, len, ang) { const c = Math.cos(ang), sn = Math.sin(ang), tip = q => P3(q[0] - n[0] * c * len, q[1] + sn * len, q[2] - n[1] * c * len); return [P3(...p1), P3(...p2), tip(p2), tip(p1)]; }
+  function setup(t, open) { const sh = t > 0.25 && t < 0.9 ? Math.sin(t * 46) * 5 * S : 0, pop = open > 0 && open < 1 ? -12 * S * Math.sin(open * Math.PI) : 0, k = S * 1.25; g.translate(BX + sh, BY + pop + BH * cP * k); g.rotate(sh * 0.006); g.scale(k, k); g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = INK; }
+  function flaps(open, which) {
+    const e = open * open * (3 - 2 * open), a = BA, b = BB, h = BH, A1 = e * 2.5, A2 = e * 2.3;
+    const F = { back: [[-a, h, -b], [a, h, -b], [0, -1], b * .98, A2, '#f3bd7e'], right: [[a, h, -b], [a, h, b], [1, 0], a * .98, A1, '#edb06c'], front: [[a, h, b], [-a, h, b], [0, 1], b * .98, A2, '#f6c88f'], left: [[-a, h, b], [-a, h, -b], [-1, 0], a * .98, A1, '#f3bd7e'] };
+    for (const n of which) { const f = F[n]; poly(flap(f[0], f[1], f[2], f[3], f[4]), f[5]); }
+  }
+  function frame(now) {
+    if (!alive) return; const t = (now - t0) / 1000, dt = Math.min((now - last) / 1000, 0.033); last = now; const night = document.body.classList.contains('night'), a = BA, b = BB, h = BH;
+    g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H); const open = Math.max(0, Math.min(1, (t - 0.9) / 0.35));
+    if (open > 0) { const gr = g.createRadialGradient(BX, BY - 60 * S, 0, BX, BY - 60 * S, 520 * S), c = night ? '127,141,255' : '255,210,74'; gr.addColorStop(0, `rgba(${c},${0.55 * open})`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+    g.save(); setup(t, open); if (open > 0.5) flaps(open, ['back', 'right']);
+    poly([P3(-a, h, -b), P3(a, h, -b), P3(a, 0, -b), P3(-a, 0, -b)], '#8a5424'); poly([P3(a, h, -b), P3(a, h, b), P3(a, 0, b), P3(a, 0, -b)], '#774618'); g.restore();
+    let moving = false;
+    for (const p of parts) {
+      if (t < p.born) { moving = true; continue; }
+      if (!p.done) {
+        moving = true; p.vx -= p.vx * 1.9 * dt; p.vy -= p.vy * 1.9 * dt; p.vy += 330 * S * dt; const sway = Math.cos((t + p.ph) * p.fq) * p.amp * (p.vy > 0 ? 1 : 0.2);
+        p.x += (p.vx + sway) * dt; p.y += p.vy * dt; p.vr -= p.vr * 1.2 * dt; p.rot += p.vr * dt + (p.vy > 0 ? Math.cos((t + p.ph) * p.fq) * 0.9 * dt : 0);
+        if (p.x < p.sz / 2) { p.x = p.sz / 2; p.vx = Math.abs(p.vx) * .5; } if (p.x > W - p.sz / 2) { p.x = W - p.sz / 2; p.vx = -Math.abs(p.vx) * .5; }
+        if (p.y >= p.floor && p.vy > 0) { p.y = p.floor; p.done = true; p.rot = Math.round(p.rot / (Math.PI / 2)) * (Math.PI / 2) + rnd(-.22, .22); }
+      }
+      tile(p, night);
+    }
+    g.save(); setup(t, open);
+    poly([P3(-a, h, -b), P3(-a, h, b), P3(-a, 0, b), P3(-a, 0, -b)], '#c97f3c'); poly([P3(-a, h, b), P3(a, h, b), P3(a, 0, b), P3(-a, 0, b)], '#e9a15b');
+    const c = P3(0, h * .5, b); g.save(); g.transform(cT, -sT * sP, 0, cP, c[0], c[1]); g.fillStyle = INK; g.font = '900 78px ui-rounded,"Arial Rounded MT Bold",Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 0, 4); g.restore();
+    if (open > 0.5) flaps(open, ['front', 'left']); else flaps(open, ['back', 'front', 'right', 'left']); g.restore();
+    if (moving || t < 2.6) raf = requestAnimationFrame(frame);
+  }
+  const close = () => { alive = false; cancelAnimationFrame(raf); removeEventListener('resize', begin); sp.classList.add('out'); setTimeout(() => sp.remove(), 400); };
+  function fill(v) {
+    txt.innerHTML = ''; txt.append(el('h1', {}, 'Puzzle Box'), el('div', { class: 'spVer' }, 'Version ' + VERSION));
+    if (v) txt.append(el('div', { class: 'spNew' }, el('i'), 'Version ' + v + ' is ready'), el('button', { class: 'spBtn', id: 'spUpdate', onclick: () => { txt.querySelectorAll('button').forEach(x => x.remove()); const bar = el('div', { class: 'bar2' }, el('i')); txt.append(el('div', { class: 'spVer' }, 'Updating…'), bar); setTimeout(() => bar.firstChild.style.width = '90%', 50); hardReload(); } }, 'Update now'),
+      el('button', { class: 'spBtn alt', id: 'spStart', onclick: close }, 'Not now, just play ', el('i', { class: 'tri' })));
+    else txt.append(el('button', { class: 'spBtn', id: 'spStart', style: 'margin-top:34px', onclick: close }, 'Start ', el('i', { class: 'tri' })));
+  }
+  fill(newer); addEventListener('resize', begin); begin(); setTimeout(() => txt.classList.add('in'), newer === undefined ? 1900 : 300);
+  if (newer === undefined) newestVersion().then(v => { if (v > VERSION && document.body.contains(sp)) fill(v); });
+}
+// ================= updates
 function hardReload() {
   const go = () => location.reload();
   try {
     const jobs = []; if (window.caches) jobs.push(caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))));
-    if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.update().catch(() => { })))));
+    if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.unregister().catch(() => { })))));
     Promise.all(jobs).then(go, go); setTimeout(go, 4000);
   } catch (e) { go(); }
 }
+function newestVersion() {
+  if (location.protocol !== 'https:' && location.protocol !== 'http:') return Promise.resolve(0);
+  return fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => +j.v || 0).catch(() => -1);
+}
 function checkVersion(manual) {
-  if (location.protocol !== 'https:' && location.protocol !== 'http:') { if (manual) toast('This copy is a single file. Ask for a new file to update.', false); return; }
-  fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => {
-    if (j.v > VERSION) { if (!$('#upd')) document.body.append(el('button', { id: 'upd', onclick: hardReload }, `✨ New version ${j.v} is ready. Tap to update.`)); }
-    else if (manual) toast('You have the newest version (' + VERSION + ').');
-  }).catch(() => { if (manual) toast('Could not check. Are you online?', false); });
+  newestVersion().then(v => {
+    if (v > VERSION) { if (!$('#splash') && (manual || !App.cur)) splash(v); }
+    else if (manual) toast(v < 0 ? 'Could not check. Are you online?' : v === 0 ? 'This copy is a single file. Ask for a new file to update.' : 'This is the newest version (' + VERSION + ').', v > 0);
+  });
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(false); });

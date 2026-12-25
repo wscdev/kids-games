@@ -1,7 +1,11 @@
 'use strict';
 // ================= Fraction games
-const DEN = [[2, 3, 4], [3, 4, 5, 6], [4, 5, 6, 8], [6, 8, 10, 12]];
-const FLV = ['Easy', 'Medium', 'Hard'];
+const DEN = [[2, 3, 4], [2, 3, 4, 5, 6, 8], [3, 4, 5, 6, 8, 10], [6, 8, 9, 10, 12], [6, 8, 9, 10, 12]];
+const FBASE = ['Halves to quarters', 'Up to eighths', 'Up to tenths', 'Up to twelfths'];
+// ages 9 and up start one step higher on the same ladder
+const flevels = extra => { const a = FBASE.concat(extra ? [extra] : []); return { 1: a, 2: a.slice(1) }; };
+const flv = ctx => ctx.level + (ctx.band === 2 ? 1 : 0);
+const gcd = (a, b) => b ? gcd(b, a % b) : a, reduce = f => { const g = gcd(f[0], f[1]); return [f[0] / g, f[1] / g]; };
 const feq = (a, b) => a[0] * b[1] === b[0] * a[1];
 const fcmp = (a, b) => a[0] * b[1] - b[0] * a[1];
 const fsum1 = (a, b) => a[0] * b[1] + b[0] * a[1] === a[1] * b[1];
@@ -16,7 +20,7 @@ function shapeSVG(kind, n, d, cx, cy, w, o = {}) {
   else { const r = o.r || 80; for (let i = 0; i < d; i++) { const a0 = -Math.PI / 2 + 2 * Math.PI * i / d, a1 = a0 + 2 * Math.PI / d; add(sv('path', { d: `M${cx} ${cy}L${cx + r * Math.cos(a0)} ${cy + r * Math.sin(a0)}A${r} ${r} 0 0 1 ${cx + r * Math.cos(a1)} ${cy + r * Math.sin(a1)}Z`, ...st }), i); } }
   return { g, count: () => on.filter(Boolean).length };
 }
-function pickShape(lv) { const d = pick(DEN[lv]), n = RI(1, d - 1), kinds = ['bar']; if (d <= 8) kinds.push('pie'); if (d % 2 === 0 && d >= 4) kinds.push('grid'); return { n, d, kind: pick(kinds) }; }
+function pickShape(lv) { const d = pick(DEN[lv]), n = RI(1, d - 1), kinds = ['bar']; if (d <= 8) kinds.push('pie'); if (d % 2 === 0 && d >= 4 && d <= 10) kinds.push('grid'); return { n, d, kind: pick(kinds) }; }
 function sixShapes(lv) { const out = [], seen = new Set(); while (out.length < 6) { const s = pickShape(lv), k = s.n + '/' + s.d; if (seen.has(k)) continue; seen.add(k); out.push(s); } return out; }
 function cards(ctx, fn) {
   const cols = PHONE ? 2 : 3, W = cols * 330, Hh = 6 / cols * 330, svg = board(ctx, W, Hh), list = [];
@@ -33,33 +37,38 @@ function inputBox(svg, x, y, w, h, kind, max) {
   tap(g, async () => { const v = await askInput(kind, o.v, max); if (v == null) return; o.v = v; t.textContent = v; });
   return o;
 }
-const FR = 'Fractions';
+// the seven games sit behind one tile
 register({
-  id: 'f_name', name: 'Name the fraction', emoji: '🍕', color: '#f76707', group: FR, levels: FLV, ageLevel: age => age >= 8 ? 1 : 0,
+  id: 'fractions', name: 'Fractions', icon: 'fractions', group: 'Numbers', folder: true, noNew: true, noResume: true, noClock: true, noDial: true, noQuitFee: true,
+  start(ctx) { const me2 = ctx.game, page = el('div', { class: 'page' }); ctx.stage.append(page); page.append(el('div', { class: 'tiles', style: 'padding:14px' }, App.games.filter(g => g.sub === 'fractions').map(g => tileFor(g, { from: me2 })))); ctx.status('Pick a fraction game.'); }
+});
+register({
+  id: 'f_name', name: 'Name it', icon: 'f_name', group: 'Fractions', sub: 'fractions', levels: flevels('Bigger than one'),
   start(ctx) {
-    const sh = sixShapes(ctx.level);
+    const lv = flv(ctx), sh = lv < 4 ? sixShapes(lv) : shuffle([[3, 2], [5, 4], [4, 3], [7, 4], [5, 3], [7, 6], [9, 8], [6, 5], [7, 5], [5, 2], [8, 3], [11, 6]]).slice(0, 6).map(([n, d]) => ({ n, d, kind: pick(d <= 6 ? ['bar', 'pie'] : ['bar']) })); ctx.goal(6);
     const cs = cards(ctx, (svg, cx, cy, i) => {
-      const s = sh[i]; svg.append(shapeSVG(s.kind, s.n, s.d, cx, cy - 55, 250).g, sv('text', { x: cx - 62, y: cy + 110, 'text-anchor': 'middle', 'font-size': 46, 'font-weight': 800, fill: '#495057', text: '=' }));
+      const s = sh[i]; if (s.n > s.d) { const k = Math.ceil(s.n / s.d), w = 250 / k - 8; for (let j = 0; j < k; j++) svg.append(shapeSVG(s.kind, Math.min(s.d, s.n - j * s.d), s.d, cx - 125 + (j + 0.5) * 250 / k, cy - 55, w, { r: Math.min(80, w / 2) }).g); }
+      else svg.append(shapeSVG(s.kind, s.n, s.d, cx, cy - 55, 250).g); svg.append( sv('text', { x: cx - 62, y: cy + 110, 'text-anchor': 'middle', 'font-size': 46, 'font-weight': 800, fill: '#495057', text: '=' }));
       const a = inputBox(svg, cx + 20, cy + 68, 76, 52, 'num', 2); svg.append(sv('line', { x1: cx - 24, x2: cx + 64, y1: cy + 99, y2: cy + 99, stroke: '#343a40', 'stroke-width': 4, 'stroke-linecap': 'round' }));
       const b = inputBox(svg, cx + 20, cy + 130, 76, 52, 'num', 2); return { s, a, b };
     });
-    ctx.status('Count the parts. How many are coloured, out of how many? Tap a box to write. Then press Check.');
+    ctx.status(lv < 4 ? 'Count the parts. How many are coloured, out of how many? Tap a box to write. Then press Check.' : 'More than one whole! Count the coloured parts, and the parts in ONE shape. Then press Check.');
     ctx.setCheck(() => { let ok = 0; cs.forEach(c => { const g = +c.a.v === c.s.n && +c.b.v === c.s.d && c.a.v !== ''; if (g) ok++; if (c.a.v || c.b.v) mark(c.bg, g); }); ctx.grade(ok, 6 - ok); ok === 6 ? ctx.win() : toast(`${ok} of 6 right.`, ok > 0); });
   }
 });
 register({
-  id: 'f_shade', name: 'Shade the fraction', emoji: '🎨', color: '#e64980', group: FR, levels: FLV, ageLevel: age => age >= 8 ? 1 : 0,
+  id: 'f_shade', name: 'Shade it', icon: 'f_shade', group: 'Fractions', sub: 'fractions', levels: flevels('Equal amounts'),
   start(ctx) {
-    const sh = sixShapes(ctx.level);
-    const cs = cards(ctx, (svg, cx, cy, i) => { const s = sh[i], shp = shapeSVG(s.kind, 0, s.d, cx, cy - 50, 250, { toggle: true, color: PAL[i] }); svg.append(shp.g, fracG(cx, cy + 92, s.n, s.d, 44)); return { s, shp }; });
-    ctx.status('Tap the parts to colour them in. Tap again to rub out. Then press Check.');
-    ctx.setCheck(() => { let ok = 0; cs.forEach(c => { const g = c.shp.count() === c.s.n; if (g) ok++; if (c.shp.count()) mark(c.bg, g); }); ctx.grade(ok, 6 - ok); ok === 6 ? ctx.win() : toast(`${ok} of 6 right.`, ok > 0); });
+    const lv = flv(ctx), sh = lv < 4 ? sixShapes(lv) : shuffle([[1, 2, 4], [1, 2, 3], [1, 3, 2], [2, 3, 2], [1, 4, 2], [3, 4, 2], [1, 2, 5], [1, 3, 4], [2, 3, 4], [1, 2, 6], [1, 4, 3], [3, 4, 3]]).slice(0, 6).map(([n, d, m]) => ({ n, d, m, kind: 'bar' })); ctx.goal(6);
+    const cs = cards(ctx, (svg, cx, cy, i) => { const s = sh[i], m = s.m || 1, shp = shapeSVG(s.kind, 0, s.d * m, cx, cy - 50, 250, { toggle: true, color: PAL[i] }); s.want = s.n * m; svg.append(shp.g, fracG(cx, cy + 92, s.n, s.d, 44)); return { s, shp }; });
+    ctx.status(lv < 4 ? 'Tap the parts to colour them in. Tap again to rub out. Then press Check.' : 'The shape is cut into smaller parts. Colour the same amount as the fraction. Then press Check.');
+    ctx.setCheck(() => { let ok = 0; cs.forEach(c => { const g = c.shp.count() === c.s.want; if (g) ok++; if (c.shp.count()) mark(c.bg, g); }); ctx.grade(ok, 6 - ok); ok === 6 ? ctx.win() : toast(`${ok} of 6 right.`, ok > 0); });
   }
 });
 register({
-  id: 'f_cmp', name: 'Bigger or smaller', emoji: '⚖️', color: '#1098ad', group: FR, levels: FLV, ageLevel: age => age >= 8 ? 1 : 0,
+  id: 'f_cmp', name: 'Compare', icon: 'f_cmp', group: 'Fractions', sub: 'fractions', levels: flevels('Different bottoms, no pictures'),
   start(ctx) {
-    const dens = [2, 3, 4, 5, 6, 8], prs = [], lv = ctx.level, NP = PHONE ? 4 : 6, cols = PHONE ? 1 : 2;
+    const lv = flv(ctx), dens = lv < 2 ? [2, 3, 4, 5, 6, 8] : DEN[lv], prs = [], NP = PHONE ? 4 : 6, cols = PHONE ? 1 : 2, pics = lv < 4; ctx.goal(NP);
     while (prs.length < NP) {
       let a, b;
       if (lv === 0) { const d = pick(dens); if (Math.random() < 0.5) { a = [1, d]; b = [1, pick(dens.filter(x => x !== d))]; } else { a = [RI(1, d - 1), d]; b = [RI(1, d - 1), d]; } }
@@ -71,24 +80,24 @@ register({
     const W = cols * 500, Hh = NP / cols * 210, svg = board(ctx, W, Hh), rows = [];
     prs.forEach(([a, b], i) => {
       const cx = 250 + (i % cols) * 500, cy = 105 + Math.floor(i / cols) * 210, bg = sv('rect', { x: cx - 238, y: cy - 92, width: 476, height: 184, rx: 22, fill: i % 2 ? '#e7f5ff' : '#fff9db', stroke: '#dee2e6', 'stroke-width': 4 });
-      svg.append(bg, shapeSVG('bar', a[0], a[1], cx - 160, cy, 130, { h: 44, color: '#74c0fc' }).g, fracG(cx - 62, cy, a[0], a[1], 34), fracG(cx + 62, cy, b[0], b[1], 34), shapeSVG('bar', b[0], b[1], cx + 160, cy, 130, { h: 44, color: '#ffa94d' }).g);
+      svg.append(bg, fracG(cx - (pics ? 62 : 90), cy, a[0], a[1], pics ? 34 : 44), fracG(cx + (pics ? 62 : 90), cy, b[0], b[1], pics ? 34 : 44)); if (pics) svg.append(shapeSVG('bar', a[0], a[1], cx - 160, cy, 130, { h: 44, color: '#74c0fc' }).g, shapeSVG('bar', b[0], b[1], cx + 160, cy, 130, { h: 44, color: '#ffa94d' }).g);
       const c = sv('circle', { cx, cy, r: 30, fill: '#fff', stroke: '#7048e8', 'stroke-width': 4 }), t = sv('text', { x: cx, y: cy + 13, 'text-anchor': 'middle', 'font-size': 38, 'font-weight': 800, fill: '#5f3dc4' }), o = { v: '', a, b, bg }, g = sv('g', {}, c, t);
       svg.append(g); rows.push(o); tap(g, async () => { const v = await askInput('cmp', o.v); if (v == null) return; o.v = v; t.textContent = v; });
     });
-    ctx.status('Look at the pictures. Tap each circle and write <, > or =. Then press Check.');
+    ctx.status((pics ? 'Look at the pictures. ' : 'No pictures this time. ') + 'Tap each circle and write <, > or =. Then press Check.');
     ctx.setCheck(() => { let ok = 0; rows.forEach(o => { const d = fcmp(o.a, o.b), want = d > 0 ? '>' : d < 0 ? '<' : '=', g = o.v === want; if (g) ok++; if (o.v) mark(o.bg, g); }); ctx.grade(ok, NP - ok); ok === NP ? ctx.win() : toast(`${ok} of ${NP} right.`, ok > 0); });
   }
 });
 register({
-  id: 'f_whole', name: 'Make a whole', emoji: '🧩', color: '#2f9e44', group: FR, levels: FLV, ageLevel: age => age >= 8 ? 1 : 0,
+  id: 'f_whole', name: 'Make a whole', icon: 'f_whole', group: 'Fractions', sub: 'fractions', levels: flevels('Mixed pieces'),
   start(ctx) {
-    const cols = PHONE ? 4 : 6, rows = PHONE ? 6 : 4, dens = DEN[ctx.level + 1], np = 6, K = (r, c) => r * cols + c;
+    const cols = PHONE ? 4 : 6, rows = PHONE ? 6 : 4, lv = flv(ctx), dens = DEN[Math.min(lv + 1, 3)].filter(d => d !== 9), np = 6, K = (r, c) => r * cols + c, mixed = lv >= 4; ctx.goal(np);
     const nb = k => { const r = Math.floor(k / cols), c = k % cols, o = []; if (c < cols - 1) o.push(k + 1); if (r < rows - 1) o.push(k + cols); if (c > 0) o.push(k - 1); if (r > 0) o.push(k - cols); return o; };
     let v, pairs;
     for (let at = 0; at < 500; at++) {
       v = new Array(cols * rows).fill(null); pairs = []; let t = 0;
       while (pairs.length < np && t++ < 400) {
-        const a = RI(0, cols * rows - 1), b = pick(nb(a)); if (v[a] || v[b]) continue; const d = pick(dens), n = RI(1, d - 1); v[a] = [n, d]; v[b] = [d - n, d];
+        const a = RI(0, cols * rows - 1), b = pick(nb(a)); if (v[a] || v[b]) continue; const d = pick(dens), n = RI(1, d - 1); v[a] = mixed ? reduce([n, d]) : [n, d]; v[b] = [d - n, d];
         if (nb(a).some(z => z !== b && v[z] && fsum1(v[a], v[z])) || nb(b).some(z => z !== a && v[z] && fsum1(v[b], v[z]))) { v[a] = v[b] = null; continue; }
         pairs.push([a, b]);
       }
@@ -110,25 +119,25 @@ register({
           const col = PAL[found % PAL.length], [x1, y1] = xy(a), [x2, y2] = xy(b); used.add(a); used.add(b); found++;
           gL.append(sv('rect', { class: 'fade', x: Math.min(x1, x2) - 62, y: Math.min(y1, y2) - 62, width: Math.abs(x1 - x2) + 124, height: Math.abs(y1 - y2) + 124, rx: 62, fill: col, 'fill-opacity': .3, stroke: col, 'stroke-width': 7 }));
           ctx.earn(1); sel = []; paint(); show(); toast(pick(CHEERS)); if (found === np) ctx.win('All the wholes!');
-        } else { ctx.miss('Make a whole'); busy = true; shakeEl(svg); toast(nb(a).includes(b) ? 'Those do not make a whole.' : 'They must be next to each other.', false); setTimeout(() => { sel = []; busy = false; paint(); }, 450); }
+        } else { ctx.miss(); busy = true; shakeEl(svg); toast(nb(a).includes(b) ? 'Those do not make a whole.' : 'They must be next to each other.', false); setTimeout(() => { sel = []; busy = false; paint(); }, 450); }
       });
     });
     show();
   }
 });
 register({
-  id: 'f_tri', name: 'Fraction Triangles', emoji: '🔻', color: '#ae3ec9', group: FR, levels: FLV, ageLevel: age => age >= 8 ? 1 : 0,
+  id: 'f_tri', name: 'Fraction triangles', icon: 'f_tri', group: 'Fractions', sub: 'fractions', levels: flevels('Different bottoms'),
   start(ctx) {
-    const dens = DEN[ctx.level + 1].filter(d => d >= 3), ok3 = v => fadd(v[0], v[1], v[2]) || fadd(v[0], v[2], v[1]) || fadd(v[1], v[2], v[0]);
-    const L = plantLattice(PHONE ? 4 : 6, PHONE ? 6 : 4, 4, () => { const d = pick(dens), s = RI(2, d - 1), a = RI(1, s - 1); return [[a, d], [s - a, d], [s, d]]; }, () => { const d = pick(dens); return [RI(1, d - 1), d]; }, ok3);
+    const lv = flv(ctx), dens = DEN[Math.min(lv + 1, 3)].filter(d => d >= 3), mixed = lv >= 4, ok3 = v => fadd(v[0], v[1], v[2]) || fadd(v[0], v[2], v[1]) || fadd(v[1], v[2], v[0]);
+    const L = plantLattice(PHONE ? 4 : 6, PHONE ? 6 : 4, 4, () => { const d = pick(dens), s = RI(2, d - 1), a = RI(1, s - 1); return mixed ? [reduce([a, d]), reduce([s - a, d]), [s, d]] : [[a, d], [s - a, d], [s, d]]; }, () => { const d = pick(dens), f = [RI(1, d - 1), d]; return mixed && Math.random() < .5 ? reduce(f) : f; }, ok3);
     if (!L) return ctx.restart();
     triangleUI(ctx, L, (x, y, v) => fracG(x, y, v[0], v[1], 28), 'fractions where two add up to the third');
   }
 });
 register({
-  id: 'f_equal', name: 'Equal fractions', emoji: '🟰', color: '#3b5bdb', group: FR, levels: FLV, ageLevel: age => age >= 8 ? 1 : 0,
+  id: 'f_equal', name: 'Find equals', icon: 'f_equal', group: 'Fractions', sub: 'fractions', levels: flevels('No pictures'),
   start(ctx) {
-    const base = [[1, 2], [1, 3], [2, 3], [1, 4], [3, 4]].concat(ctx.level ? [[1, 5], [2, 5], [3, 5], [1, 6], [5, 6]] : []);
+    const lv = flv(ctx), pics = lv < 4, base = [[1, 2], [1, 3], [2, 3], [1, 4], [3, 4]].concat(lv ? [[1, 5], [2, 5], [3, 5], [1, 6], [5, 6]] : []).concat(lv >= 2 ? [[4, 5], [3, 6]] : []); ctx.goal(5);
     let Lf, Rt, order;
     do { Lf = sample(base, 5); Rt = Lf.map(([n, d]) => { const m = pick([2, 3, 4].filter(m => d * m <= 12)); return [n * m, d * m]; }); order = shuffle([0, 1, 2, 3, 4]); } while (order.some((o, i) => o === i));
     const W = PHONE ? 640 : 1000, Hh = 640, svg = board(ctx, W, Hh), gL = sv('g'); svg.append(gL);
@@ -136,7 +145,7 @@ register({
     const y = i => 80 + i * 120, left = [], right = []; let sel = -1, found = 0;
     const mk = (f, i, isL) => {
       const cx = isL ? CL : CR, bg = sv('rect', { x: cx - HW, y: y(i) - 50, width: 2 * HW, height: 100, rx: 20, fill: '#fff', stroke: '#ced4da', 'stroke-width': 4 });
-      const g = sv('g', {}, bg, shapeSVG('bar', f[0], f[1], isL ? cx - BO : cx + BO, y(i), BW, { h: 46, color: isL ? '#74c0fc' : '#ffa94d' }).g, fracG(isL ? cx + FO : cx - FO, y(i), f[0], f[1], 32));
+      const g = pics ? sv('g', {}, bg, shapeSVG('bar', f[0], f[1], isL ? cx - BO : cx + BO, y(i), BW, { h: 46, color: isL ? '#74c0fc' : '#ffa94d' }).g, fracG(isL ? cx + FO : cx - FO, y(i), f[0], f[1], 32)) : sv('g', {}, bg, fracG(cx, y(i), f[0], f[1], 36));
       svg.append(g); const o = { f, bg, done: false, i }; (isL ? left : right).push(o);
       tap(g, () => {
         if (o.done) return;
@@ -147,7 +156,7 @@ register({
           const col = PAL[found % PAL.length]; found++; l.done = o.done = true; [l, o].forEach(z => { z.bg.setAttribute('stroke', col); z.bg.setAttribute('fill', '#fff'); z.bg.setAttribute('stroke-width', 8); });
           gL.append(sv('line', { class: 'fade', x1: CL + HW, y1: y(l.i), x2: CR - HW, y2: y(o.i), stroke: col, 'stroke-width': 10, 'stroke-linecap': 'round' })); sel = -1; ctx.earn(1); toast(pick(CHEERS));
           ctx.status(`Matched ${found} of 5.`); if (found === 5) ctx.win('All matched!');
-        } else { ctx.miss('Equal fractions'); shakeEl(svg); toast('Not the same amount. Look at the pictures.', false); }
+        } else { ctx.miss(); shakeEl(svg); toast('Not the same amount. Look at the pictures.', false); }
       });
     };
     Lf.forEach((f, i) => mk(f, i, true)); order.forEach((o, i) => mk(Rt[o], i, false));
@@ -155,9 +164,9 @@ register({
   }
 });
 register({
-  id: 'f_path', name: 'Fraction path', emoji: '🐾', color: '#d6336c', group: FR, levels: FLV, ageLevel: age => age >= 8 ? 1 : 0,
+  id: 'f_path', name: 'Path', icon: 'f_path', group: 'Fractions', sub: 'fractions', levels: flevels('Different bottoms'),
   start(ctx) {
-    const cols = PHONE ? 4 : 5, rows = PHONE ? 5 : 4, d = [8, 10, 12][ctx.level], K = (r, c) => r * cols + c, moves = shuffle(('R'.repeat(cols - 1) + 'D'.repeat(rows - 1)).split('')), path = [0]; let r = 0, c = 0;
+    const cols = PHONE ? 4 : 5, rows = PHONE ? 5 : 4, lv = flv(ctx), d = [8, 8, 10, 12, 12][lv], mixed = lv >= 4, K = (r, c) => r * cols + c, moves = shuffle(('R'.repeat(cols - 1) + 'D'.repeat(rows - 1)).split('')), path = [0]; let r = 0, c = 0;
     for (const m of moves) { if (m === 'R') c++; else r++; path.push(K(r, c)); }
     const nums = sample([...Array(d - 1).keys()].map(x => x + 1), path.length - 1).sort((a, b) => a - b).concat(d), v = new Array(cols * rows).fill(0);
     path.forEach((k, i) => v[k] = nums[i]);
@@ -168,16 +177,51 @@ register({
     const circ = []; let my = [0], won = false;
     const paint = () => { line.setAttribute('points', my.map(k => xy(k).join(',')).join(' ')); circ.forEach((cc, k) => { cc.setAttribute('fill', my.includes(k) ? '#ffdeeb' : '#fff'); cc.setAttribute('stroke', k === my[my.length - 1] ? '#d6336c' : '#ced4da'); }); };
     v.forEach((n, k) => {
-      const [x, y] = xy(k), cc = sv('circle', { cx: x, cy: y, r: 56, fill: '#fff', stroke: '#ced4da', 'stroke-width': 4 }), g = sv('g', {}, cc, fracG(x, y, n, d, 34)); circ.push(cc); svg.append(g);
+      const [x, y] = xy(k), cc = sv('circle', { cx: x, cy: y, r: 56, fill: '#fff', stroke: '#ced4da', 'stroke-width': 4 }), sh = mixed && n < d ? reduce([n, d]) : [n, d], g = sv('g', {}, cc, fracG(x, y, sh[0], sh[1], 34)); circ.push(cc); svg.append(g);
       tap(g, () => {
         if (won) return; const last = my[my.length - 1];
         if (k === last && my.length > 1) my.pop();
         else if (fw(last).includes(k) && v[k] > v[last]) my.push(k);
-        else { ctx.miss('Fraction path'); shakeEl(svg); return toast(fw(last).includes(k) ? 'That one is not bigger.' : 'Step right or down from where you are.', false); }
+        else { ctx.miss(); shakeEl(svg); return toast(fw(last).includes(k) ? 'That one is not bigger.' : 'Step right or down from where you are.', false); }
         paint(); if (k === cols * rows - 1 && my.includes(k)) { won = true; ctx.earn(3); ctx.win('You reached the whole!'); }
       });
     });
     svg.append(sv('text', { x: xy(0)[0], y: 24, 'text-anchor': 'middle', 'font-size': 22, 'font-weight': 800, fill: '#2f9e44', text: 'START' }), sv('text', { x: xy(cols * rows - 1)[0], y: Hh - 6, 'text-anchor': 'middle', 'font-size': 22, 'font-weight': 800, fill: '#d6336c', text: 'FINISH' }));
     paint(); ctx.status(`Start at the top left. Tap the next step: right or down, but only onto a bigger fraction. Reach ${d}/${d}. Tap your last step to undo.`);
+  }
+});
+
+// ---- two more fraction games: a fraction of a group, and the number line
+function fracRounds(ctx, N, make) {
+  const page = el('div', { class: 'page kid' }); ctx.stage.append(page); ctx.goal(N); let i = 0, tries = 0;
+  function next() { page.innerHTML = ''; tries = 0; if (i === N) return ctx.win(); ctx.status(`Question ${i + 1} of ${N}`); make(page, i, ok => { if (ok) { if (tries === 0) ctx.earn(1); else ctx.got++; i++; toast(pick(CHEERS)); setTimeout(next, 700); } else { tries++; ctx.miss(); toast('Not quite. Try again!', false); } }); }
+  next();
+}
+register({
+  id: 'f_of', name: 'Part of a group', icon: 'fractions', group: 'Fractions', sub: 'fractions', levels: { 1: ['One part, with pictures', 'Several parts, with pictures', 'Numbers only'], 2: ['Several parts, with pictures', 'Numbers only', 'Bigger numbers'] },
+  start(ctx) {
+    const lv = flv(ctx);
+    fracRounds(ctx, 6, (page, i, done) => {
+      const d = pick(lv >= 3 ? [3, 4, 5, 6, 8, 10] : [2, 3, 4, 5]), k = RI(2, lv >= 3 ? 9 : 5), n = lv === 0 ? 1 : RI(1, d - 1), N = d * k, ans = n * k;
+      const q = el('div', { class: 'bigq', style: 'display:flex;justify-content:center;align-items:center;gap:14px' }); const fs = sv('svg', { viewBox: '0 0 70 100', width: 60, height: 86 }); fs.append(fracG(35, 50, n, d, 36, '#5f3dc4')); q.append(fs, 'of ' + N + ' is'); const box = el('span', { class: 'eq' }, el('span', { class: 'bx in', id: 'fofBox' }, '?')); q.append(box); page.append(q);
+      if (lv < 2) { const w = Math.min(520, d * 130), svg = sv('svg', { viewBox: `0 0 ${d * 110} ${k * 44 + 20}`, style: `width:${w}px;max-width:100%` }); for (let g = 0; g < d; g++) { svg.append(sv('rect', { x: g * 110 + 6, y: 4, width: 98, height: k * 44 + 12, rx: 14, fill: g < n ? '#fff3bf' : '#f8f9fa', stroke: '#ced4da', 'stroke-width': 3 })); for (let j = 0; j < k; j++) svg.append(sv('circle', { cx: g * 110 + 55, cy: 32 + j * 44, r: 15, fill: g < n ? '#f59f00' : '#adb5bd' })); } page.append(svg, el('p', { class: 'sub' }, N + ' dots shared into ' + d + ' equal groups.')); }
+      window.__ans = ans; box.firstChild.onclick = async () => { const v = await askInput('num', '', 3); if (v == null || v === '') return; box.firstChild.textContent = v; done(+v === ans); };
+    });
+  }
+});
+register({
+  id: 'f_line', name: 'Number line', icon: 'fractions', group: 'Fractions', sub: 'fractions', levels: { 1: ['Halves and quarters', 'Up to eighths', 'Up to twelfths', 'Past one whole'], 2: ['Up to eighths', 'Up to twelfths', 'Past one whole'] },
+  start(ctx) {
+    const lv = flv(ctx);
+    fracRounds(ctx, 6, (page, i, done) => {
+      const d = pick([[2, 4], [3, 4, 5, 6, 8], [6, 8, 10, 12], [2, 3, 4, 5, 6]][Math.min(lv, 3)]), top = lv >= 3 ? 2 : 1, n = lv >= 3 ? RI(d + 1, 2 * d - 1) : RI(1, d - 1), W = 900, x = t => 60 + t * (W - 120) / (d * top);
+      const q = el('div', { class: 'bigq', style: 'display:flex;justify-content:center;align-items:center;gap:14px' }, 'Tap where'); const fs = sv('svg', { viewBox: '0 0 80 100', width: 66, height: 84 }); fs.append(fracG(40, 50, n, d, 36, '#5f3dc4')); q.append(fs, 'lives.'); page.append(q);
+      const svg = sv('svg', { viewBox: `0 0 ${W} 200`, style: 'width:100%;max-width:900px' }); page.append(svg); svg.append(sv('line', { x1: x(0), x2: x(d * top), y1: 90, y2: 90, stroke: '#343a40', 'stroke-width': 6, 'stroke-linecap': 'round' }));
+      window.__ans = n;
+      for (let t = 0; t <= d * top; t++) {
+        const whole = t % d === 0; svg.append(sv('line', { x1: x(t), x2: x(t), y1: whole ? 60 : 72, y2: whole ? 120 : 108, stroke: '#343a40', 'stroke-width': whole ? 6 : 4 })); if (whole) svg.append(sv('text', { x: x(t), y: 160, 'text-anchor': 'middle', 'font-size': 38, 'font-weight': 800, fill: '#343a40', text: t / d }));
+        else { const hit = sv('circle', { cx: x(t), cy: 90, r: Math.min(26, (W - 120) / (d * top) / 2), fill: 'transparent', 'data-t': t }); svg.append(hit); tap(hit, () => { svg.append(sv('circle', { cx: x(t), cy: 90, r: 14, fill: t === n ? '#37b24d' : '#f03e3e', class: 'pop' })); done(t === n); }); }
+      }
+    });
   }
 });

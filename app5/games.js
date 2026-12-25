@@ -100,7 +100,7 @@ const BOG = {};
 function bogData(lang) {
   if (BOG[lang]) return BOG[lang];
   const kid = [...new Set(WORDS[lang].kid.map(stripAcc))].filter(w => w.length >= 3 && w.length <= 7);
-  const all = new Set(WORDS[lang].all.map(stripAcc)); kid.forEach(w => all.add(w));
+  const raw = WORDS[lang].all, all = new Set((typeof raw === 'string' ? raw.split(' ') : raw).map(stripAcc)); kid.forEach(w => all.add(w));
   const pre = new Set(); kid.forEach(w => { for (let i = 1; i <= w.length; i++) pre.add(w.slice(0, i)); });
   return BOG[lang] = { kid, kidSet: new Set(kid), all, pre };
 }

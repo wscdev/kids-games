@@ -20,6 +20,13 @@ function shapeSVG(kind, n, d, cx, cy, w, o = {}) {
   else { const r = o.r || 80; for (let i = 0; i < d; i++) { const a0 = -Math.PI / 2 + 2 * Math.PI * i / d, a1 = a0 + 2 * Math.PI / d; add(sv('path', { d: `M${cx} ${cy}L${cx + r * Math.cos(a0)} ${cy + r * Math.sin(a0)}A${r} ${r} 0 0 1 ${cx + r * Math.cos(a1)} ${cy + r * Math.sin(a1)}Z`, ...st }), i); } }
   return { g, parts, count: () => on.filter(Boolean).length };
 }
+// a plain circle with no slices marked, shaded by the amount: the size of a fraction at a glance, whatever its bottom number
+function amountPie(cx, cy, r, n, d, col) {
+  const g = sv('g'), fr = Math.min(1, n / d), a1 = -Math.PI / 2 + 2 * Math.PI * fr; g.append(sv('circle', { cx, cy, r, fill: '#fff', stroke: '#343a40', 'stroke-width': 3 }));
+  if (fr >= 1) g.append(sv('circle', { cx, cy, r, fill: col, stroke: '#343a40', 'stroke-width': 3 }));
+  else if (fr > 0) g.append(sv('path', { d: `M${cx} ${cy}L${cx} ${cy - r}A${r} ${r} 0 ${fr > 0.5 ? 1 : 0} 1 ${cx + r * Math.cos(a1)} ${cy + r * Math.sin(a1)}Z`, fill: col, stroke: '#343a40', 'stroke-width': 3, 'stroke-linejoin': 'round' }));
+  return g;
+}
 function pickShape(lv) { const d = pick(DEN[lv]), n = RI(1, d - 1), kinds = ['bar']; if (d <= 8) kinds.push('pie'); if (d % 2 === 0 && d >= 4 && d <= 10) kinds.push('grid'); return { n, d, kind: pick(kinds) }; }
 function sixShapes(lv) { const out = [], seen = new Set(); while (out.length < 6) { const s = pickShape(lv), k = s.n + '/' + s.d; if (seen.has(k)) continue; seen.add(k); out.push(s); } return out; }
 function cards(ctx, fn) {
@@ -79,15 +86,15 @@ register({
       if (feq(a, b) && prs.some(p => feq(p[0], p[1]))) continue;
       prs.push([a, b]);
     }
-    const W = cols * 500, Hh = NP / cols * 210, svg = board(ctx, W, Hh), rows = [];
+    const RH = pics ? 270 : 210, W = cols * 500, Hh = NP / cols * RH, svg = board(ctx, W, Hh), rows = [];
     prs.forEach(([a, b], i) => {
-      const cx = 250 + (i % cols) * 500, cy = 105 + Math.floor(i / cols) * 210, bg = sv('rect', { x: cx - 238, y: cy - 92, width: 476, height: 184, rx: 22, fill: i % 2 ? '#e7f5ff' : '#fff9db', stroke: '#dee2e6', 'stroke-width': 4 });
-      svg.append(bg, fracG(cx - (pics ? 62 : 90), cy, a[0], a[1], pics ? 34 : 44), fracG(cx + (pics ? 62 : 90), cy, b[0], b[1], pics ? 34 : 44)); if (pics) svg.append(shapeSVG('bar', a[0], a[1], cx - 160, cy, 130, { h: 44, color: '#74c0fc' }).g, shapeSVG('bar', b[0], b[1], cx + 160, cy, 130, { h: 44, color: '#ffa94d' }).g);
+      const cx = 250 + (i % cols) * 500, cy = RH / 2 + Math.floor(i / cols) * RH, bg = sv('rect', { x: cx - 238, y: cy - RH / 2 + 13, width: 476, height: RH - 26, rx: 22, fill: i % 2 ? '#e7f5ff' : '#fff9db', stroke: '#dee2e6', 'stroke-width': 4 });
+      svg.append(bg, fracG(cx - (pics ? 62 : 90), cy, a[0], a[1], pics ? 34 : 44), fracG(cx + (pics ? 62 : 90), cy, b[0], b[1], pics ? 34 : 44)); if (pics) svg.append(amountPie(cx - 160, cy - 42, 54, a[0], a[1], '#74c0fc'), amountPie(cx + 160, cy - 42, 54, b[0], b[1], '#ffa94d'), shapeSVG('bar', a[0], a[1], cx - 160, cy + 64, 130, { h: 40, color: '#74c0fc' }).g, shapeSVG('bar', b[0], b[1], cx + 160, cy + 64, 130, { h: 40, color: '#ffa94d' }).g);
       const c = sv('circle', { cx, cy, r: 30, fill: '#fff', stroke: '#7048e8', 'stroke-width': 4 }), t = sv('text', { x: cx, y: cy + 13, 'text-anchor': 'middle', 'font-size': 38, 'font-weight': 800, fill: '#5f3dc4' }), o = { v: '', a, b, bg }, g = sv('g', {}, c, t);
       o.g = g; svg.append(g); rows.push(o); tap(g, async () => { const v = await askInput('cmp', o.v); if (v == null) return; o.v = v; t.textContent = v; });
     });
     window.__dbg = { rows };
-    ctx.status((pics ? 'Look at the pictures. ' : 'No pictures this time. ') + 'Tap each circle and write <, > or =. Then press Check.');
+    ctx.status((pics ? 'The circles show how much each fraction is. ' : 'No pictures this time. ') + 'Tap each circle and write <, > or =. Then press Check.');
     ctx.setCheck(() => { let ok = 0; rows.forEach(o => { const d = fcmp(o.a, o.b), want = d > 0 ? '>' : d < 0 ? '<' : '=', g = o.v === want; if (g) ok++; if (o.v) mark(o.bg, g); }); ctx.grade(ok, NP - ok); ok === NP ? ctx.win() : toast(`${ok} of ${NP} right.`, ok > 0); });
   }
 });
@@ -146,52 +153,70 @@ register({
     do { Lf = sample(base, 5); Rt = Lf.map(([n, d]) => { const m = pick([2, 3, 4].filter(m => d * m <= 12)); return [n * m, d * m]; }); order = shuffle([0, 1, 2, 3, 4]); } while (order.some((o, i) => o === i));
     const W = PHONE ? 640 : 1000, Hh = 640, svg = board(ctx, W, Hh), gL = sv('g'); svg.append(gL);
     const CL = PHONE ? 160 : 230, CR = PHONE ? 480 : 770, HW = PHONE ? 150 : 215, BW = PHONE ? 150 : 250, BO = PHONE ? 60 : 70, FO = PHONE ? 105 : 150;
-    const y = i => 80 + i * 120, left = [], right = []; let sel = -1, found = 0;
+    const y = i => 80 + i * 120, left = [], right = [], COL = '#74c0fc'; let sel = -1, found = 0, drag = null;
     const mk = (f, i, isL) => {
-      const cx = isL ? CL : CR, bg = sv('rect', { x: cx - HW, y: y(i) - 50, width: 2 * HW, height: 100, rx: 20, fill: '#fff', stroke: '#ced4da', 'stroke-width': 4 });
-      const g = pics ? sv('g', {}, bg, shapeSVG('bar', f[0], f[1], isL ? cx - BO : cx + BO, y(i), BW, { h: 46, color: isL ? '#74c0fc' : '#ffa94d' }).g, fracG(isL ? cx + FO : cx - FO, y(i), f[0], f[1], 32)) : sv('g', {}, bg, fracG(cx, y(i), f[0], f[1], 36));
-      svg.append(g); const o = { f, bg, done: false, i, g }; (isL ? left : right).push(o);
-      tap(g, () => {
-        if (o.done) return;
-        if (isL) { sel = i; left.forEach(l => l.bg.setAttribute('fill', l.i === sel && !l.done ? '#ffec99' : '#fff')); return; }
-        if (sel < 0) return toast('Tap one on the left first.', false);
-        const l = left[sel];
-        if (feq(l.f, o.f)) {
-          const col = PAL[found % PAL.length]; found++; l.done = o.done = true; [l, o].forEach(z => { z.bg.setAttribute('stroke', col); z.bg.setAttribute('fill', '#fff'); z.bg.setAttribute('stroke-width', 8); });
-          gL.append(sv('line', { class: 'fade', x1: CL + HW, y1: y(l.i), x2: CR - HW, y2: y(o.i), stroke: col, 'stroke-width': 10, 'stroke-linecap': 'round' })); sel = -1; ctx.earn(1); toast(pick(CHEERS));
-          ctx.status(`Matched ${found} of 5.`); if (found === 5) ctx.win('All matched!');
-        } else { ctx.miss(); shakeEl(svg); toast('Not the same amount. Look at the pictures.', false); }
-      });
+      const cx = isL ? CL : CR, bx = isL ? cx - BO : cx + BO, bg = sv('rect', { x: cx - HW, y: y(i) - 50, width: 2 * HW, height: 100, rx: 20, fill: '#fff', stroke: '#ced4da', 'stroke-width': 4 });
+      // the same colour on both sides, so that only the amount differs
+      const g = pics ? sv('g', {}, bg, shapeSVG('bar', f[0], f[1], bx, y(i), BW, { h: 46, color: COL }).g, fracG(isL ? cx + FO : cx - FO, y(i), f[0], f[1], 32)) : sv('g', {}, bg, fracG(cx, y(i), f[0], f[1], 36));
+      g.style.cursor = 'pointer'; svg.append(g); (isL ? left : right).push({ f, bg, done: false, i, g, isL, cx, bx, by: y(i) });
     };
+    const attempt = (l, o) => {
+      if (feq(l.f, o.f)) {
+        const col = PAL[found % PAL.length]; found++; l.done = o.done = true; [l, o].forEach(z => { z.bg.setAttribute('stroke', col); z.bg.setAttribute('fill', '#fff'); z.bg.setAttribute('stroke-width', 8); });
+        gL.append(sv('line', { class: 'fade', x1: CL + HW, y1: l.by, x2: CR - HW, y2: o.by, stroke: col, 'stroke-width': 10, 'stroke-linecap': 'round' })); sel = -1; ctx.earn(1); toast(pick(CHEERS));
+        ctx.status(`Matched ${found} of 5.`); if (found === 5) ctx.win('All matched!');
+      } else { ctx.miss(); shakeEl(svg); toast(pics ? 'Not the same amount. Lay one over the other and look.' : 'Not the same amount.', false); }
+    };
+    const paintSel = () => left.concat(right).forEach(z => { if (!z.done) { z.bg.setAttribute('fill', z.isL && z.i === sel ? '#ffec99' : '#fff'); z.bg.setAttribute('stroke', '#ced4da'); } });
+    const tapOn = o => { if (o.isL) { sel = o.i; return paintSel(); } if (sel < 0) return toast('Drag it across, or tap one on the left first.', false); attempt(left[sel], o); paintSel(); };
+    const at = (p, list) => list.find(o => !o.done && Math.abs(p.y - o.by) < 56 && Math.abs(p.x - o.cx) < HW);
+    const endDrag = () => { if (drag && drag.ghost) drag.ghost.remove(); if (drag && drag.line) drag.line.remove(); drag = null; paintSel(); };
+    // drag a fraction across and it lies exactly on top of the other one, so the two shaded lengths can be compared; letting go there is the answer
+    svg.addEventListener('pointerdown', e => { const p = svgPt(svg, e), o = at(p, left.concat(right)); if (!o) return; e.preventDefault(); drag = { o, p0: p, moved: false, ghost: null }; try { svg.setPointerCapture(e.pointerId); } catch (x) { } });
+    svg.addEventListener('pointermove', e => {
+      if (!drag) return; const p = svgPt(svg, e); if (!drag.moved && Math.hypot(p.x - drag.p0.x, p.y - drag.p0.y) < 14) return; drag.moved = true;
+      if (!drag.ghost) {
+        if (pics) { const sh = shapeSVG('bar', drag.o.f[0], drag.o.f[1], 0, 0, BW, { h: 46, color: COL }); sh.parts.forEach(n => { n.setAttribute('stroke', '#5f3dc4'); n.setAttribute('stroke-width', 5); if (n.getAttribute('fill') === '#fff') n.setAttribute('fill', 'none'); else n.setAttribute('fill-opacity', .6); }); drag.ghost = sh.g; }
+        else drag.ghost = sv('g', {}, sv('rect', { x: -52, y: -46, width: 104, height: 92, rx: 16, fill: '#f3f0ff', stroke: '#5f3dc4', 'stroke-width': 5 }), fracG(0, 0, drag.o.f[0], drag.o.f[1], 34, '#5f3dc4'));
+        drag.ghost.setAttribute('pointer-events', 'none'); drag.line = sv('line', { id: 'dragLine', stroke: '#7048e8', 'stroke-width': 10, 'stroke-linecap': 'round', 'stroke-dasharray': '4 18', 'pointer-events': 'none' }); gL.append(drag.line); svg.append(drag.ghost);
+      }
+      // the piece follows the finger with a line back to where it came from; over a card on the other side it settles exactly on top
+      const over = at(p, drag.o.isL ? right : left), gx = over ? (pics ? over.bx : over.cx) : p.x, gy = over ? over.by : p.y; paintSel(); drag.o.bg.setAttribute('fill', '#ffec99'); if (over) over.bg.setAttribute('stroke', '#7048e8');
+      drag.ghost.setAttribute('transform', `translate(${gx},${gy})`); const x1 = drag.o.cx + (drag.o.isL ? HW : -HW); drag.line.setAttribute('x1', x1); drag.line.setAttribute('y1', drag.o.by); drag.line.setAttribute('x2', over ? over.cx + (over.isL ? HW : -HW) : gx); drag.line.setAttribute('y2', gy);
+    });
+    svg.addEventListener('pointerup', e => { if (!drag) return; const d = drag, p = svgPt(svg, e); endDrag(); if (!d.moved) return tapOn(d.o); const over = at(p, d.o.isL ? right : left); if (over) attempt(d.o.isL ? d.o : over, d.o.isL ? over : d.o); });
+    svg.addEventListener('pointercancel', endDrag);
     Lf.forEach((f, i) => mk(f, i, true)); order.forEach((o, i) => mk(Rt[o], i, false)); window.__dbg = { left, right };
-    ctx.status('Tap a fraction on the left, then the one on the right that is the same amount.');
+    ctx.status(pics ? 'Drag a fraction across and lay it on the one that is the same amount. Let go to match.' : 'Drag a fraction across to the one that is the same amount. Let go to match.');
   }
 });
+// the bottom number changes from board to board; a path needs at least eight different fractions, so it starts at eighths
+const PATHL = [{ n: 'One bottom number', d: [8, 9, 10] }, { n: 'Bigger bottom numbers', d: [10, 12, 15, 16, 20] }, { n: 'Past one whole', d: [5, 6, 8, 10], past: 1 }, { n: 'Simplest form', d: [12, 16, 18, 20], simple: 1 }, { n: 'Simplest form, many bottoms', d: [24, 30, 36], simple: 1 }];
 register({
-  id: 'f_path', name: 'Path', icon: 'f_path', group: 'Fractions', sub: 'fractions', levels: flevels('Different bottoms'),
+  id: 'f_path', name: 'Path', icon: 'f_path', group: 'Fractions', sub: 'fractions', levels: { 1: PATHL.map(x => x.n), 2: PATHL.slice(1).map(x => x.n) },
   start(ctx) {
-    const cols = PHONE ? 4 : 5, rows = PHONE ? 5 : 4, lv = flv(ctx), d = [8, 8, 10, 12, 12][lv], mixed = lv >= 4, K = (r, c) => r * cols + c, moves = shuffle(('R'.repeat(cols - 1) + 'D'.repeat(rows - 1)).split('')), path = [0]; let r = 0, c = 0;
+    const cols = PHONE ? 4 : 5, rows = PHONE ? 5 : 4, lv = flv(ctx), P = PATHL[lv], d = pick(P.d), top = P.past ? 2 * d : d, mixed = !!P.simple, K = (r, c) => r * cols + c, moves = shuffle(('R'.repeat(cols - 1) + 'D'.repeat(rows - 1)).split('')), path = [0]; let r = 0, c = 0;
     for (const m of moves) { if (m === 'R') c++; else r++; path.push(K(r, c)); }
-    const nums = sample([...Array(d - 1).keys()].map(x => x + 1), path.length - 1).sort((a, b) => a - b).concat(d), v = new Array(cols * rows).fill(0);
+    const nums = sample([...Array(top - 1).keys()].map(x => x + 1), path.length - 1).sort((a, b) => a - b).concat(top), v = new Array(cols * rows).fill(0);
     path.forEach((k, i) => v[k] = nums[i]);
     const fw = k => { const o = []; if (k % cols < cols - 1) o.push(k + 1); if (k + cols < cols * rows) o.push(k + cols); return o; };
-    path.forEach(k => fw(k).forEach(z => { if (!v[z]) v[z] = RI(1, v[k]); })); for (let k = 0; k < v.length; k++) if (!v[k]) v[k] = RI(1, d - 1);
+    path.forEach(k => fw(k).forEach(z => { if (!v[z]) v[z] = RI(1, v[k]); })); for (let k = 0; k < v.length; k++) if (!v[k]) v[k] = RI(1, top - 1);
     const SX = 170, SY = 150, W = cols * SX + 40, Hh = rows * SY + 60, svg = board(ctx, W, Hh), xy = k => [20 + SX / 2 + (k % cols) * SX, 40 + SY / 2 + Math.floor(k / cols) * SY];
     const line = sv('polyline', { fill: 'none', stroke: '#f783ac', 'stroke-width': 26, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-opacity': .7 }); svg.append(line);
     const circ = []; let my = [0], won = false;
     const paint = () => { line.setAttribute('points', my.map(k => xy(k).join(',')).join(' ')); circ.forEach((cc, k) => { cc.setAttribute('fill', my.includes(k) ? '#ffdeeb' : '#fff'); cc.setAttribute('stroke', k === my[my.length - 1] ? '#d6336c' : '#ced4da'); }); };
     v.forEach((n, k) => {
-      const [x, y] = xy(k), cc = sv('circle', { cx: x, cy: y, r: 56, fill: '#fff', stroke: '#ced4da', 'stroke-width': 4 }), sh = mixed && n < d ? reduce([n, d]) : [n, d], g = sv('g', { 'data-k': k }, cc, fracG(x, y, sh[0], sh[1], 34)); circ.push(cc); svg.append(g);
+      const [x, y] = xy(k), cc = sv('circle', { cx: x, cy: y, r: 56, fill: '#fff', stroke: '#ced4da', 'stroke-width': 4 }), sh = mixed && n % d ? reduce([n, d]) : [n, d], g = sv('g', { 'data-k': k }, cc, fracG(x, y, sh[0], sh[1], 34)); circ.push(cc); svg.append(g);
       tap(g, () => {
         if (won) return; const last = my[my.length - 1];
         if (k === last && my.length > 1) my.pop();
         else if (fw(last).includes(k) && v[k] > v[last]) my.push(k);
         else { ctx.miss(); shakeEl(svg); return toast(fw(last).includes(k) ? 'That one is not bigger.' : 'Step right or down from where you are.', false); }
-        paint(); if (k === cols * rows - 1 && my.includes(k)) { won = true; ctx.earn(3); ctx.win('You reached the whole!'); }
+        paint(); if (k === cols * rows - 1 && my.includes(k)) { won = true; ctx.earn(3); ctx.win(P.past ? 'You reached two wholes!' : 'You reached the whole!'); }
       });
     });
     svg.append(sv('text', { x: xy(0)[0], y: 24, 'text-anchor': 'middle', 'font-size': 22, 'font-weight': 800, fill: '#2f9e44', text: 'START' }), sv('text', { x: xy(cols * rows - 1)[0], y: Hh - 6, 'text-anchor': 'middle', 'font-size': 22, 'font-weight': 800, fill: '#d6336c', text: 'FINISH' }));
-    window.__dbg = { path }; paint(); ctx.status(`Start at the top left. Tap the next step: right or down, but only onto a bigger fraction. Reach ${d}/${d}. Tap your last step to undo.`);
+    window.__dbg = { path }; paint(); ctx.status(`Start at the top left. Tap the next step: right or down, but only onto a bigger fraction. Reach ${top}/${d}, which is ${P.past ? 'two wholes' : 'one whole'}. Tap your last step to undo.`);
   }
 });
 

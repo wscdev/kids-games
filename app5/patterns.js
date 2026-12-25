@@ -209,22 +209,53 @@ register({
   }
 });
 
-// ---- Colour the map
+// ---- Colour the map: irregular shapes cut from a plane, some joined into bent and many-sided ones
+function mapMake(want, W, H) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const m = want + Math.round(want * 0.7), S = [], minD = Math.sqrt(W * H / m) * 0.62; let guard = 0;
+    while (S.length < m && guard++ < 4000) { const q = [RI(20, W - 20), RI(20, H - 20)]; if (S.every(s => Math.hypot(s[0] - q[0], s[1] - q[1]) > minD)) S.push(q); }
+    if (S.length < m) continue;
+    // each cell: the part of the board nearer to its point than to any other. Every edge remembers which neighbour made it (-1 = the outside)
+    const cells = S.map((s, i) => {
+      let poly = [[0, 0, -1], [W, 0, -1], [W, H, -1], [0, H, -1]];
+      S.forEach((t, j) => {
+        if (j === i || !poly.length) return; const mx = (s[0] + t[0]) / 2, my = (s[1] + t[1]) / 2, nx = t[0] - s[0], ny = t[1] - s[1], side = q => (q[0] - mx) * nx + (q[1] - my) * ny, out = [];
+        for (let k = 0; k < poly.length; k++) { const A = poly[k], B = poly[(k + 1) % poly.length], da = side(A), db = side(B); if (da <= 0) out.push(A.slice()); if ((da < 0 && db > 0) || (da > 0 && db < 0)) { const u = da / (da - db); out.push([A[0] + u * (B[0] - A[0]), A[1] + u * (B[1] - A[1]), da < 0 ? j : A[2]]); } }
+        poly = out;
+      });
+      return poly;
+    });
+    if (cells.some(c => c.length < 3)) continue;
+    const area = c => Math.abs(c.reduce((s, q, k) => { const r = c[(k + 1) % c.length]; return s + q[0] * r[1] - r[0] * q[1]; }, 0)) / 2, len = (c, k) => { const r = c[(k + 1) % c.length]; return Math.hypot(c[k][0] - r[0], c[k][1] - r[1]); };
+    // join the smallest shape to a neighbour until the wanted number is left
+    const reg = S.map((_, i) => i), regs = () => [...new Set(reg)]; let fail = false;
+    while (regs().length > want) {
+      const sizes = {}; reg.forEach((r, i) => sizes[r] = (sizes[r] || 0) + area(cells[i])); const small = regs().sort((x, y) => sizes[x] - sizes[y])[0], nb = new Set();
+      cells.forEach((c, i) => { if (reg[i] === small) c.forEach((q, k) => { if (q[2] >= 0 && reg[q[2]] !== small && len(c, k) > 30) nb.add(reg[q[2]]); }); });
+      if (!nb.size) { fail = true; break; } const to = pick([...nb].sort((x, y) => sizes[x] - sizes[y]).slice(0, 2)); reg.forEach((r, i) => { if (r === small) reg[i] = to; });
+    }
+    if (fail) continue;
+    const ids = regs(), R = reg.map(r => ids.indexOf(r)), share = {};
+    cells.forEach((c, i) => c.forEach((q, k) => { const j = q[2]; if (j >= 0 && R[j] !== R[i]) { const key = Math.min(R[i], R[j]) + '-' + Math.max(R[i], R[j]); share[key] = (share[key] || 0) + len(c, k) / 2; } }));
+    // two shapes must clearly share a border or clearly not: no hair-thin contacts
+    if (Object.values(share).some(v => v < 34)) continue;
+    const adj = Array.from({ length: want }, () => new Set()); Object.keys(share).forEach(k => { const [x, y] = k.split('-').map(Number); adj[x].add(y); adj[y].add(x); });
+    if (adj.some(s => !s.size)) continue;
+    return { cells, reg: R, adj };
+  }
+  return null;
+}
 register({
-  id: 'colourmap', name: 'Colour the map', icon: 'colourmap', group: 'Patterns', levels: ['5 regions', '7 regions', '9 regions', '12 regions', '15 regions'],
+  id: 'colourmap', name: 'Colour the map', icon: 'colourmap', group: 'Patterns', levels: ['5 shapes', '7 shapes', '9 shapes', '12 shapes', '15 shapes'],
   start(ctx) {
-    const want = [5, 7, 9, 12, PHONE ? 12 : 15][ctx.level], C = want > 9 ? 7 : 5, R = want > 9 ? 6 : 4, reg = Array(R * C).fill(-1); let id = 0;
-    const nb = k => { const r = Math.floor(k / C), c = k % C, o = []; if (c < C - 1) o.push(k + 1); if (r < R - 1) o.push(k + C); if (c > 0) o.push(k - 1); if (r > 0) o.push(k - C); return o; };
-    sample([...Array(R * C).keys()], want).forEach(k => reg[k] = id++); let left = R * C - want, guard = 0;
-    while (left > 0 && guard++ < 5000) { const k = RI(0, R * C - 1); if (reg[k] >= 0) continue; const ns = nb(k).filter(q => reg[q] >= 0); if (!ns.length) continue; reg[k] = reg[pick(ns)]; left--; }
-    const adj = Array.from({ length: want }, () => new Set()); reg.forEach((a, k) => nb(k).forEach(q => { if (reg[q] !== a) { adj[a].add(reg[q]); adj[reg[q]].add(a); } }));
-    let K = 1; const can = k => { const col = Array(want).fill(-1); return (function go(i) { if (i === want) return true; for (let c = 0; c < k; c++) { if ([...adj[i]].some(j => col[j] === c)) continue; col[i] = c; if (go(i + 1)) return true; col[i] = -1; } return false; })(0); }; while (!can(K)) K++;
-    const S = 150, P = 16, PALc = ['#ff8787', '#74c0fc', '#8ce99a', '#ffd43b'], { svg, bar } = pframe(ctx, C * S + 2 * P, R * S + 2 * P), col = Array(want).fill(-1), rects = []; let brush = 0, done = false; ctx.goal(3); window.__dbg = { adj, K, col, reg };
-    const paint = () => rects.forEach((rc, k) => rc.setAttribute('fill', col[reg[k]] < 0 ? '#fff' : PALc[col[reg[k]]]));
-    reg.forEach((a, k) => { const x = P + (k % C) * S, y = P + Math.floor(k / C) * S, rc = sv('rect', { x, y, width: S + 1, height: S + 1, fill: '#fff', 'data-reg': a }); svg.append(rc); rects.push(rc); tap(rc, () => { if (done) return; col[a] = col[a] === brush ? -1 : brush; paint(); if (col.every(v => v >= 0)) { const bad = col.some((v, i) => [...adj[i]].some(j => col[j] === v)); if (!bad) { done = true; ctx.earn(3); ctx.win('No neighbours match!'); } else { ctx.miss(); toast('Two neighbours are the same colour. Find them and change one.', false); } } }); });
-    let d = ''; reg.forEach((a, k) => { const x = P + (k % C) * S, y = P + Math.floor(k / C) * S, r = Math.floor(k / C), c = k % C; if (c === C - 1 || reg[k + 1] !== a) d += `M${x + S} ${y}V${y + S}`; if (r === R - 1 || reg[k + C] !== a) d += `M${x} ${y + S}H${x + S}`; if (c === 0) d += `M${x} ${y}V${y + S}`; if (r === 0) d += `M${x} ${y}H${x + S}`; }); svg.append(sv('path', { d, stroke: '#343a40', 'stroke-width': 7, 'stroke-linecap': 'round', fill: 'none', 'pointer-events': 'none' }));
+    const want = [5, 7, 9, 12, 15][ctx.level], tall = innerHeight > innerWidth, W = tall ? 700 : 1050, H = tall ? 840 : 600, M = mapMake(want, W, H); if (!M) return ctx.restart();
+    const { cells, reg, adj } = M; let K = 1; const can = k => { const col = Array(want).fill(-1); return (function go(i) { if (i === want) return true; for (let c = 0; c < k; c++) { if ([...adj[i]].some(j => col[j] === c)) continue; col[i] = c; if (go(i + 1)) return true; col[i] = -1; } return false; })(0); }; while (!can(K)) K++;
+    const P = 14, PALc = ['#ff8787', '#74c0fc', '#8ce99a', '#ffd43b'], { svg, bar } = pframe(ctx, W + 2 * P, H + 2 * P), col = Array(want).fill(-1), polys = []; let brush = 0, done = false; ctx.goal(3); window.__dbg = { adj, K, col, reg };
+    const paint = () => polys.forEach((pg, i) => { const f = col[reg[i]] < 0 ? '#fff' : PALc[col[reg[i]]]; pg.setAttribute('fill', f); pg.setAttribute('stroke', f); });
+    cells.forEach((c, i) => { const pg = sv('polygon', { points: c.map(q => (q[0] + P).toFixed(1) + ',' + (q[1] + P).toFixed(1)).join(' '), fill: '#fff', stroke: '#fff', 'stroke-width': 2, 'data-reg': reg[i] }); svg.append(pg); polys.push(pg); tap(pg, () => { if (done) return; const a = reg[i]; col[a] = col[a] === brush ? -1 : brush; paint(); if (col.every(v => v >= 0)) { const bad = col.some((v, x) => [...adj[x]].some(j => col[j] === v)); if (!bad) { done = true; ctx.earn(3); ctx.win('No neighbours match!'); } else { ctx.miss(); toast('Two shapes that touch are the same colour. Find them and change one.', false); } } }); });
+    let d = ''; cells.forEach((c, i) => c.forEach((q, k) => { const r = c[(k + 1) % c.length], j = q[2]; if (j < 0 || (reg[j] !== reg[i] && j > i)) d += `M${(q[0] + P).toFixed(1)} ${(q[1] + P).toFixed(1)}L${(r[0] + P).toFixed(1)} ${(r[1] + P).toFixed(1)}`; })); svg.append(sv('path', { d, stroke: '#343a40', 'stroke-width': 7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none', 'pointer-events': 'none' }));
     const drawBar = () => { bar.innerHTML = ''; for (let c = 0; c < K; c++) bar.append(el('button', { 'data-brush': c, style: `width:64px;height:64px;border-radius:50%;background:${PALc[c]};border:${c === brush ? 6 : 3}px solid #343a40`, onclick: () => { brush = c; drawBar(); } })); bar.append(el('button', { class: 'pill s', id: 'mapReset', style: 'margin-left:18px', onclick: () => { if (done) return; col.fill(-1); paint(); } }, '↺ Reset the map')); }; drawBar();
-    ctx.status(`Colour every region so that no two neighbours match. You only get ${K} colours. Pick a colour, then tap a region.`);
+    ctx.status(`Colour every shape so that no two shapes that touch are the same colour. You only get ${K} colours. Pick a colour, then tap a shape.`);
   }
 });
 

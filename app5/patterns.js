@@ -106,18 +106,28 @@ register({
 
 // ---- Secret sorter
 const digitSum = n => String(n).split('').reduce((s, d) => s + +d, 0), isPrime = n => { if (n < 2) return false; for (let i = 2; i * i <= n; i++) if (n % i === 0) return false; return true; };
-const SORT_RULES = [
+const SORT_OLDER = [
   [['even numbers', n => n % 2 === 0], ['odd numbers', n => n % 2 === 1], ['numbers bigger than 20', n => n > 20], ['numbers smaller than 15', n => n < 15], ['numbers bigger than 35', n => n > 35]],
   [['numbers in the 5 times table', n => n % 5 === 0], ['numbers in the 3 times table', n => n % 3 === 0], ['numbers in the 10 times table', n => n % 10 === 0], ['numbers that end in 5', n => n % 10 === 5], ['numbers with two digits', n => n >= 10]],
   [['numbers in the 4 times table', n => n % 4 === 0], ['numbers in the 6 times table', n => n % 6 === 0], ['square numbers', n => Number.isInteger(Math.sqrt(n))], ['numbers whose digits add up to 7', n => digitSum(n) === 7], ['numbers with two digits the same', n => n > 10 && n % 11 === 0]],
   [['prime numbers', isPrime], ['even numbers in the 3 times table', n => n % 6 === 0], ['numbers between 20 and 30', n => n > 20 && n < 30], ['numbers whose digits add up to an even number', n => digitSum(n) % 2 === 0], ['numbers in the 7 times table', n => n % 7 === 0]],
   [['odd numbers bigger than 20', n => n % 2 === 1 && n > 20], ['one more than a number in the 4 times table', n => n % 4 === 1], ['numbers whose first digit is bigger than the last', n => n >= 10 && Math.floor(n / 10) > n % 10], ['numbers in the 3 times table but not the 2 times table', n => n % 3 === 0 && n % 2 === 1], ['numbers that are one less than a square number', n => Number.isInteger(Math.sqrt(n + 1))]]
 ];
+// ages 7 to 8: only ideas met by the end of second grade. No primes, no square numbers
+const SORT_YOUNGER = [
+  [['even numbers', n => n % 2 === 0], ['odd numbers', n => n % 2 === 1], ['numbers bigger than 20', n => n > 20], ['numbers smaller than 15', n => n < 15], ['numbers bigger than 35', n => n > 35]],
+  [['numbers that end in 5', n => n % 10 === 5], ['numbers that end in 0', n => n % 10 === 0], ['numbers with two digits', n => n >= 10], ['numbers in the 5 times table', n => n % 5 === 0], ['numbers between 10 and 30', n => n > 10 && n < 30]],
+  [['numbers in the 3 times table', n => n % 3 === 0], ['numbers in the 4 times table', n => n % 4 === 0], ['numbers with two digits the same', n => n > 10 && n % 11 === 0], ['numbers between 20 and 40', n => n > 20 && n < 40], ['numbers with just one digit', n => n < 10]],
+  [['numbers whose digits add up to 7', n => digitSum(n) === 7], ['numbers in the 6 times table', n => n % 6 === 0], ['odd numbers bigger than 20', n => n % 2 === 1 && n > 20], ['even numbers smaller than 30', n => n % 2 === 0 && n < 30], ['numbers whose first digit is bigger than the last', n => n >= 10 && Math.floor(n / 10) > n % 10]],
+  [['numbers in the 7 times table', n => n % 7 === 0], ['odd numbers in the 3 times table', n => n % 3 === 0 && n % 2 === 1], ['numbers whose digits add up to 10', n => digitSum(n) === 10], ['even numbers between 20 and 40', n => n % 2 === 0 && n > 20 && n < 40], ['numbers that end in 1 or 6', n => n % 5 === 1]]
+];
+const SORT_RULES = band => band === 2 ? SORT_OLDER : SORT_YOUNGER;
 register({
-  id: 'sorter', name: 'Secret sorter', icon: 'sorter', group: 'Patterns', levels: ['Simple rules', 'Times tables', 'Trickier rules', 'Hard rules', 'Two things at once'],
+  id: 'sorter', name: 'Secret sorter', icon: 'sorter', group: 'Patterns', levels: { 1: ['Simple rules', 'Endings and sizes', 'Times tables', 'Trickier rules', 'Two things at once'], 2: ['Simple rules', 'Times tables', 'Trickier rules', 'Hard rules', 'Two things at once'] },
   start(ctx) {
+    const RULES = SORT_RULES(ctx.band);
     pRounds(ctx, 3, (page, lv, done) => {
-      const pool = SORT_RULES[lv].concat(SORT_RULES[Math.max(0, lv - 1)]), rule = pick(SORT_RULES[lv]), others = sample(pool.filter(r => r !== rule), 3); let yes, no;
+      const pool = RULES[lv].concat(RULES[Math.max(0, lv - 1)]), rule = pick(RULES[lv]), others = sample(pool.filter(r => r !== rule), 3); let yes, no;
       for (let t = 0; t < 400; t++) { const nums = sample([...Array(60).keys()].map(i => i + 1), 30); yes = nums.filter(rule[1]).slice(0, 5); no = nums.filter(n => !rule[1](n)).slice(0, 5); if (yes.length === 5 && no.length === 5 && others.every(o => yes.some(n => !o[1](n)) || no.some(n => o[1](n)))) break; }
       const bins = el('div', { class: 'row', style: 'justify-content:center;align-items:stretch;gap:20px' }), mk = (title, col) => { const list = el('div', { class: 'words', style: 'justify-content:center;min-height:90px' }); bins.append(el('div', { class: 'card', style: `flex:1;max-width:340px;margin:0;border-color:${col}` }, el('h3', {}, title), list)); return list; }, Y = mk('✓ Fits the rule', '#37b24d'), Nn = mk('✗ Does not fit', '#f03e3e');
       const put = (n, mine) => (rule[1](n) ? Y : Nn).append(el('span', { style: mine ? 'background:#ffec99;color:#5c4400' : rule[1](n) ? '' : 'background:#ffe3e3;color:#c92a2a' }, String(n))); yes.forEach(n => put(n)); no.forEach(n => put(n)); window.__ans = rule[0];

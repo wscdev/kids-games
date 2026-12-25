@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '5.1.4.0000';   // set by the build: big version . small version . code build . picture build
+const VERSION = '5.1.5.0000';   // set by the build: big version . small version . code build . picture build
 // is version a newer than version b? Compared part by part as numbers
 const verNewer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; };
 // ================= helpers
@@ -57,8 +57,10 @@ function fracG(x, y, n, d, fs = 26, fill = '#222') {
 function shakeEl(node) { node.classList.remove('shake'); void node.getBoundingClientRect(); node.classList.add('shake'); }
 const median = a => { if (!a || !a.length) return 0; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 function mulberry(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-const icon = n => 'assets/icons/' + n + '.webp';
-const avatarSrc = a => a && a !== 'guest' ? 'assets/avatars/' + a + '.webp' : icon('guest');
+// in the single-file copy every picture is carried inside the page itself
+const pic = p => (window.__INLINE && window.__INLINE[p]) || p;
+const icon = n => pic('assets/icons/' + n + '.webp');
+const avatarSrc = a => a && a !== 'guest' ? pic('assets/avatars/' + a + '.webp') : icon('guest');
 const AVATARS = Array.from({ length: 30 }, (_, i) => 'h' + String(i).padStart(2, '0'));
 
 // ================= feedback and voice

@@ -1,5 +1,7 @@
 'use strict';
-const VERSION = 5.1;
+const VERSION = '5.1.1.0000';   // set by the build: big version . small version . code build . picture build
+// is version a newer than version b? Compared part by part as numbers
+const verNewer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; };
 // ================= helpers
 const $ = (s, r = document) => r.querySelector(s);
 function el(tag, attrs = {}, ...kids) {
@@ -524,7 +526,7 @@ function splash(newer) {
     else txt.append(el('button', { class: 'spBtn', id: 'spStart', style: 'margin-top:34px', onclick: close }, 'Start ', el('i', { class: 'tri' })));
   }
   fill(newer); addEventListener('resize', begin); begin(); setTimeout(() => txt.classList.add('in'), newer === undefined ? 1900 : 300);
-  if (newer === undefined) newestVersion().then(v => { if (v > VERSION && document.body.contains(sp)) fill(v); });
+  if (newer === undefined) newestVersion().then(v => { if (v && verNewer(v, VERSION) && document.body.contains(sp)) fill(v); });
 }
 // ================= updates
 function hardReload() {
@@ -536,18 +538,18 @@ function hardReload() {
   } catch (e) { go(); }
 }
 function newestVersion() {
-  if (location.protocol !== 'https:' && location.protocol !== 'http:') return Promise.resolve(0);
-  const ask = fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => +j.v || 0);
-  return Promise.race([ask, new Promise(r => setTimeout(() => r(-1), 4000))]).catch(() => -1);
+  if (location.protocol !== 'https:' && location.protocol !== 'http:') return Promise.resolve('');
+  const ask = fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => String(j.v || ''));
+  return Promise.race([ask, new Promise(r => setTimeout(() => r(''), 4000))]).catch(() => '');
 }
 // true once every file is stored on the device, false while that is still under way, null where it cannot be known
-function offlineReady() { if (!navigator.serviceWorker || !window.caches || location.protocol === 'file:') return Promise.resolve(null); return caches.keys().then(ks => ks.some(k => k.startsWith('puzzlebox-')) ? caches.open(ks.filter(k => k.startsWith('puzzlebox-')).pop()).then(c => c.keys()).then(k => k.length >= 100) : false).catch(() => null); }
+function offlineReady() { if (!navigator.serviceWorker || !window.caches || location.protocol === 'file:') return Promise.resolve(null); return caches.has('puzzlebox-' + VERSION).then(has => has ? caches.open('puzzlebox-' + VERSION).then(c => c.keys()).then(k => k.length >= 100) : false).catch(() => null); }
 const warm = [];
 function warmImages() { const want = new Set(['coin', 'padlock', 'guest', 'parentkey', 'quest', 'clock', 'mysterybox', 'trophy', 'mastered']); App.games.forEach(g => want.add(g.icon)); [...want].map(icon).concat(players().map(p => avatarSrc(p.avatar))).forEach(src => { const i = new Image(); i.decoding = 'async'; i.src = src; warm.push(i); }); }
 function checkVersion(manual) {
   newestVersion().then(v => {
-    if (v > VERSION) { if (!$('#splash') && (manual || !App.cur)) splash(v); }
-    else if (manual) toast(v < 0 ? 'Could not check. Are you online?' : v === 0 ? 'This copy is a single file. Ask for a new file to update.' : 'This is the newest version (' + VERSION + ').', v > 0);
+    if (v && verNewer(v, VERSION)) { if (!$('#splash') && (manual || !App.cur)) splash(v); }
+    else if (manual) toast(!v ? 'Could not check. Are you online?' : 'This is the newest version (' + VERSION + ').', !!v);
   });
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(false); });

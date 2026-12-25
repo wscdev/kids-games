@@ -283,6 +283,7 @@ Differences from the design above.
 - **Coin-priced games.** The opponent in Battleships and Four in a row gets a little stronger each time the child wins and a little weaker each time the child loses.
 - **Battleships on tall screens.** The two grids stack.
 - **No internet.** Once it has stored itself, the app runs entirely from the device and never waits for the network. Only the version check uses the network, and it gives up after 4 seconds. The home screen says whether the device is ready for use with no internet.
+- **Version numbers.** Four parts: big version, small version, code build, picture build, for example 5.1.1.0003. `tools/build.py` works out which part to bump from what changed, stamps the app, and rewrites `sw.js` and `version.json`; run it before every publish. A change to pictures alone bumps only the last part. When online, the app checks the version at start and whenever it comes back to the front, announces a newer one on the splash, and fetches only the files whose contents changed.
 - **Algebra skip.** Any chapter's check can be taken at any time; passing it marks every earlier chapter done.
 - **Leaving a board.** Any board that has been touched asks for confirmation. The 1-coin fee rule is unchanged.
 - **Finishing a board.** A card announces it, with the coins earned.

@@ -114,7 +114,7 @@ register({
     const cfgs = ADD[ctx.band], c = cfgs[ctx.level], [n, rows, k] = latticeSize(c.k), dec = c.k >= 8;
     const mk = (i, must) => { const p = ctx.pickLevel(), cc = cfgs[p.l].miss === c.miss || !c.miss ? cfgs[p.l] : c, v = must == null ? addTriple(cc) : addTripleWith(cc, must); return v && { v, l: p.l, key: 'a:' + Math.min(v[0], v[1]) + '+' + Math.max(v[0], v[1]) }; };
     const fill = () => dec && Math.random() < 0.5 ? pick(addTriple(c)) + pick([-1, 1, 2, -2, 10, -10]) || 1 : Math.max(1, RI(1, c.hi));
-    const L = plantLattice(n, rows, k, mk, fill, isAdd, ctx.band > 0 && ctx.level > 0 && !c.miss ? 0.15 : 0); if (!L) return ctx.restart();
+    const L = plantLattice(n, rows, k, mk, fill, isAdd, ctx.band > 0 && ctx.level >= 2 && !c.miss ? 0.15 : 0); if (!L) return ctx.restart();
     if (c.miss) { L.missing = true; L.blank = L.planted.map(() => RI(0, 2)); }
     triangleUI(ctx, L, numText, 'numbers where two add up to the third');
     if (ctx.band === 0) ctx.say(c.miss ? 'Write the missing number.' : 'Find three numbers that touch, where two add up to the third.');
@@ -145,7 +145,7 @@ register({
       return { v: [a, b, a * b], l: table ? 0 : p.l, key: 't:' + Math.min(a, b) + 'x' + Math.max(a, b) };
     };
     const hi = table ? 12 : c.hi, fill = () => Math.random() < 0.25 ? RI(hi + 1, hi * Math.min(hi, 12)) : pick([RI(c.lo, hi), RI(c.lo, hi), RI(c.lo, hi) * RI(c.lo, Math.min(hi, 12))]);
-    const L = plantLattice(n, rows, k, mk, fill, isMul, ctx.level > 0 && !c.miss && !table ? 0.15 : 0); if (!L) return ctx.restart();
+    const L = plantLattice(n, rows, k, mk, fill, isMul, ctx.level >= 2 && !c.miss && !table ? 0.15 : 0); if (!L) return ctx.restart();
     if (c.miss && !table) { L.missing = true; L.blank = L.planted.map(() => RI(0, 2)); }
     triangleUI(ctx, L, numText, 'numbers where two multiply to make the third');
     // one-table practice: drill the table this child misses most

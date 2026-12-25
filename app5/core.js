@@ -140,7 +140,7 @@ const shownLevel = g => Math.max(store.get('shown', {})[g.id] || 1, Math.floor(d
 // ================= algebra chapters unlock the other games
 const chapN = () => store.get('chapN', 0);
 function isOpen(g) { return App.parent || bandOf() === 0 || !g.chapter || g.chapter <= chapN(); }
-function passChapter(n) { if (!live() || n <= chapN()) return []; store.set('chapN', n); return App.games.filter(g => g.chapter === n && g.bands.includes(bandOf()) && !g.sub); }
+function passChapter(n) { const was = chapN(); if (!live() || n <= was) return []; store.set('chapN', n); return App.games.filter(g => g.chapter > was && g.chapter <= n && g.id !== 'alg' && g.bands.includes(bandOf()) && !g.sub); }
 // ================= daily quest: one board from each of three games
 function quest() {
   let q = store.get('quest', null);

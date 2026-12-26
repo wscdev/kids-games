@@ -91,14 +91,64 @@ function showParent() {
           el('button', { class: 'pill ' + (cap[g.id] != null ? 'o' : 'w'), style: 'padding:2px 10px', onclick: () => { const o = { ...cap }; if (o[g.id] != null) delete o[g.id]; else o[g.id] = Math.floor(v); set('cap', o); } }, cap[g.id] != null ? 'Capped at ' + cap[g.id] : 'Cap here')));
     });
     card.append(el('table', {}, el('tr', {}, ['Game', 'Dial', 'Recent', 'Right / wrong', 'Adjust'].map(t => el('th', {}, t))), rows));
+    card.append(el('button', { class: 'pill b', 'data-report': i, style: 'margin-right:8px', onclick: () => showReport(i) }, 'Report: what is working'));
     card.append(el('button', { class: 'pill s', onclick: () => confirmBox('Reset ' + p.name + '?', 'Coins, levels and progress go back to the start.', 'Reset', 'Cancel', y => { if (y) { Object.keys(localStorage).filter(k => k.startsWith('pb5_u' + i + '_')).forEach(k => localStorage.removeItem(k)); redo(); } }) }, 'Reset this player'));
     h.append(card);
   }));
   const c = CFG(), setC = (k, v) => { const o = store.get('g_cfg', {}); o[k] = v; store.set('g_cfg', o); redo(); }, num = (k, lo) => el('input', { type: 'number', value: c[k], min: lo, style: 'width:90px', onchange: e => setC(k, Math.max(lo, +e.target.value || 0)) });
-  h.append(el('div', { class: 'card' }, el('h3', {}, 'Coins and sound'), el('div', { class: 'row' }, el('span', {}, 'First fun game of the day costs'), num('fun1', 0), el('span', {}, 'coins. Each one after costs'), num('fun2', 0), el('span', {}, 'coins. Battleships costs double.')),
+  h.append(el('div', { class: 'card' }, el('h3', {}, 'Coins and sound'), el('div', { class: 'row' }, el('span', {}, 'Free fun games each day:'), num('free', 0), el('span', {}, 'After that a fun game costs'), num('fpct', 1), el('span', {}, 'percent of the child\'s coins, and never less than'), num('fmin', 0), el('span', {}, 'coins. Battleships costs double.')),
+    el('p', { class: 'sub' }, 'After a fun game, one learning puzzle has to be finished before the next fun game. Games you open from parent mode are free and do not count.'),
     el('p', { class: 'sub' }, 'Each right answer pays its level number, finishing a board pays twice the level number, and wrong answers never cost anything.'),
     el('div', { class: 'row' }, el('button', { class: 'pill ' + (c.mute ? 's' : 'g'), onclick: () => setC('mute', !c.mute) }, c.mute ? 'Voice is off' : 'Voice is on'))));
   h.append(el('div', { class: 'card' }, el('h3', {}, 'This app'), el('p', {}, 'Version ' + VERSION + '. Handwriting examples learned: ' + Reco.learnedCount() + '.'),
     el('div', { class: 'row' }, el('button', { class: 'pill b', onclick: () => checkVersion(true) }, 'Check for update'), el('button', { class: 'pill s', onclick: hardReload }, 'Reload'),
       el('button', { class: 'pill s', id: 'pmPlayers', onclick: () => setupScreen(h, showParent, players().map(p => ({ ...p }))) }, 'Edit players'), el('button', { class: 'pill s', onclick: () => { Reco.forget(); redo(); } }, 'Forget learned handwriting'))));
+}
+
+// ================= report for adults: what each child plays, where they do well and where they make mistakes
+// Built from the per-board log. Rows are one game; tap a game for its levels.
+const fmtTime = s => s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min' : s >= 60 ? Math.round(s / 60) + ' min' : Math.round(s) + ' s';
+function reportData(i, days) {
+  return asPlayer(i, () => {
+    const L = store.get('log', {}), cut = (() => { if (!days) return ''; const d = new Date(Date.now() - (days - 1) * 864e5); return String(d.getFullYear() % 100).padStart(2, '0') + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); })();
+    const games = {}, byDay = {}; let n = 0;
+    Object.keys(L).forEach(k => { const [d, id, lv] = k.split('|'), r = L[k], g = gameById(id); if (!g || (cut && d < cut)) return; n += r[0];
+      const G = games[id] = games[id] || { id, g, t: [0, 0, 0, 0, 0, 0, 0], lv: {}, top: 0 }; r.forEach((v, j) => G.t[j] += v); const lr = G.lv[lv] = G.lv[lv] || [0, 0, 0, 0, 0, 0, 0]; r.forEach((v, j) => lr[j] += v); G.top = Math.max(G.top, +lv + 1);
+      const D = byDay[d] = byDay[d] || { learn: 0, fun: 0 }; D[g.fun ? 'fun' : 'learn'] += r[5]; });
+    return { games: Object.values(games), byDay, n };
+  });
+}
+function showReport(i, days = 7, openId) {
+  const p = players()[i], h = $('#home'); h.innerHTML = ''; h.scrollTop = 0; const R = reportData(i, days), b = bandOf(p), learn = R.games.filter(G => !G.g.fun), fun = R.games.filter(G => G.g.fun);
+  h.append(el('div', { class: 'me' }, el('img', { class: 'av', src: avatarSrc(p.avatar), alt: '' }), el('div', { class: 'who' }, el('h1', {}, 'Report: ' + p.name)), el('button', { class: 'pill s', id: 'repBack', onclick: showParent }, '◀ Parent mode')),
+    el('div', { class: 'row', style: 'margin:8px 0' }, [[7, 'Last 7 days'], [30, 'Last 30 days'], [0, 'All time']].map(([d, t]) => el('button', { class: 'pill ' + (d === days ? 'g' : 'w'), 'data-days': d, onclick: () => showReport(i, d) }, t)), el('button', { class: 'pill b', id: 'repExport', onclick: () => exportStats() }, 'Export for the developer')));
+  if (!R.n) return h.append(el('div', { class: 'card' }, el('p', { class: 'big' }, 'Nothing has been played in this time yet.'), el('p', { class: 'sub' }, 'The report starts counting from the version that added it. Boards played in parent mode are not counted.')));
+  // time per day
+  const dk = Object.keys(R.byDay).filter(d => d.slice(4, 6) !== '00').sort().slice(-14), mx = Math.max(60, ...dk.map(d => R.byDay[d].learn + R.byDay[d].fun)), tot = dk.reduce((s, d) => [s[0] + R.byDay[d].learn, s[1] + R.byDay[d].fun], [0, 0]);
+  h.append(el('div', { class: 'card' }, el('h3', {}, 'Time playing each day'), el('p', { class: 'sub' }, `Learning ${fmtTime(tot[0])}, fun games ${fmtTime(tot[1])} over ${dk.length} day${dk.length === 1 ? '' : 's'} played. Time with no touch for 45 seconds is not counted.`),
+    el('div', { style: 'display:flex;align-items:flex-end;gap:6px;height:130px;margin-top:6px' }, dk.map(d => { const D = R.byDay[d]; return el('div', { style: 'flex:1;max-width:60px;text-align:center;font-size:12px' }, el('div', { style: 'font-weight:700' }, fmtTime(D.learn + D.fun)), el('div', { style: `height:${Math.round(90 * D.fun / mx)}px;background:#ffa94d;border-radius:4px 4px 0 0` }), el('div', { style: `height:${Math.round(90 * D.learn / mx)}px;background:#4dabf7;border-radius:${D.fun ? 0 : 4}px ${D.fun ? 0 : 4}px 0 0` }), el('div', {}, +d.slice(4, 6) + '/' + +d.slice(2, 4))); })),
+    el('p', { class: 'sub' }, el('span', { style: 'color:#4dabf7;font-weight:800' }, '■'), ' learning   ', el('span', { style: 'color:#ffa94d;font-weight:800' }, '■'), ' fun games')));
+  // what stands out
+  const per = G => G.t[4] / G.t[0], hard = learn.filter(G => G.t[0] >= 3 && (per(G) >= 2 || G.t[2] / G.t[0] >= 0.4)).sort((x, y) => per(y) - per(x)), easy = learn.filter(G => G.t[0] >= 4 && per(G) <= 0.2 && G.t[2] === 0), played = new Set(R.games.map(G => G.id)), never = App.games.filter(g => !g.fun && !g.folder && g.id !== 'alg' && fits(g, b, p) && !played.has(g.id));
+  const names = a => a.length ? a.map(G => (G.g || G).name).join(', ') : 'none';
+  h.append(el('div', { class: 'card' }, el('h3', {}, 'What stands out'),
+    el('p', {}, el('b', {}, 'Finding it hard: '), names(hard), el('span', { class: 'sub' }, '  (2 or more mistakes a board, or 4 in 10 boards left unfinished)')),
+    el('p', {}, el('b', {}, 'Probably too easy: '), names(easy), el('span', { class: 'sub' }, '  (4 or more boards, almost no mistakes, none left unfinished)')),
+    el('p', {}, el('b', {}, 'Not played in this time: '), names(never))));
+  // every game
+  const row = (name, r, extra, attrs) => el('tr', attrs || {}, el('td', {}, name), el('td', {}, String(r[0])), el('td', {}, Math.round(100 * r[1] / r[0]) + '%'), el('td', {}, Math.round(100 * r[2] / r[0]) + '%'), el('td', {}, (r[4] / r[0]).toFixed(1)), el('td', {}, fmtTime(r[5] / r[0])), el('td', {}, fmtTime(r[5])), el('td', {}, r[5] >= 30 ? (r[6] / (r[5] / 60)).toFixed(1) : '–'), el('td', {}, extra || ''));
+  const table = (title, list) => { if (!list.length) return; const rows = [];
+    list.sort((x, y) => y.t[5] - x.t[5]).forEach(G => { const lv = levelsOf(G.g, b); rows.push(row(el('button', { class: 'pill w', style: 'padding:2px 10px', 'data-rg': G.id, onclick: () => showReport(i, days, openId === G.id ? null : G.id) }, (openId === G.id ? '▾ ' : '▸ ') + G.g.name), G.t, G.g.fun ? '' : String(G.top)));
+      if (openId === G.id) Object.keys(G.lv).sort((x, y) => x - y).forEach(l => rows.push(row('   Level ' + (+l + 1) + (lv[l] ? ': ' + lv[l] : ''), G.lv[l], '', { style: 'color:#5c6470;font-size:14px' }))); });
+    h.append(el('div', { class: 'card', style: 'overflow-x:auto' }, el('h3', {}, title), el('table', { class: 'rep' }, el('tr', {}, ['Game', 'Boards', 'Finished', 'Left', 'Mistakes a board', 'Time a board', 'Total time', 'Coins a minute', 'Top level'].map(t => el('th', {}, t))), rows))); };
+  table('Learning games', learn); table('Fun games', fun);
+  h.append(el('p', { class: 'sub' }, '"Left" means a board that was started and then abandoned or swapped for a new one. Tap a game to see each level.'));
+}
+// A file the developer can read: no names, only "player 1", the age band, and the numbers.
+function exportStats() {
+  const out = { app: 'Puzzle Box', version: VERSION, made: new Date().toISOString().slice(0, 10), note: 'log rows: yymmdd|game|level -> [boards, won, left, right, wrong, seconds, coins]', players: players().map((p, i) => asPlayer(i, () => ({ player: i + 1, band: bandOf(p), coins: store.get('coins', 0), chapters: store.get('chapN', 0), dial: store.get('dial', {}), totals: store.get('stats', {}), missed: store.get('miss', {}), coinsByDay: store.get('hist', {}), log: store.get('log', {}) }))) };
+  const text = JSON.stringify(out), name = 'puzzle-box-stats-' + out.made + '.json', file = (() => { try { return new File([text], name, { type: 'application/json' }); } catch (e) { return null; } })();
+  window.__export = text;
+  if (file && navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: 'Puzzle Box stats' }).catch(() => { });
+  try { const a = el('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: name }); document.body.append(a); a.click(); setTimeout(() => a.remove(), 500); toast('Saved as ' + name); } catch (e) { toast('Could not make the file on this device.', false); }
 }

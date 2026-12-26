@@ -92,7 +92,7 @@ function confirmBox(title, text, yes, no, cb) {
 }
 
 // ================= players, settings, coins, tracking
-const CFG = () => Object.assign({ fun1: 10, fun2: 20, mute: false }, store.get('g_cfg', {}));
+const CFG = () => Object.assign({ free: 1, fpct: 20, fmin: 20, mute: false }, store.get('g_cfg', {}));
 const players = () => store.get('g_players', []);
 const me = () => players()[App.player] || null;
 // writing answers by finger is for ages 6 and under; older children get the keys only, unless a parent turns writing on for them
@@ -114,7 +114,22 @@ function addCoins(n) {
 function spendCoins(n) { if (App.parent) return true; if (coins() < n) return false; store.set('coins', coins() - n); drawCoins(); return true; }
 function coinNode(sm) { return el('span', { class: 'coin' + (sm ? ' sm' : '') }, el('i'), el('b', {}, String(coins()))); }
 function drawCoins(pop) { document.querySelectorAll('.coinSlot').forEach(n => { n.innerHTML = ''; if (App.player >= 0) { const c = coinNode(n.dataset.sm || PHONE); n.append(c); if (pop) c.classList.add('pop'); } }); }
-function funCost(g) { const c = CFG(); return (store.get('fun_' + today(), 0) ? c.fun2 : c.fun1) * (g.costMul || 1); }
+// Fun games: the first each day is free. After that one costs a share of the child's coins (never less than a floor), so a big pile
+// of coins does not buy hours of play, and one learning puzzle has to be finished between fun games.
+const funN = () => store.get('fun_' + today(), 0);
+function funCost(g) { const c = CFG(); return funN() < c.free ? 0 : Math.max(c.fmin, Math.ceil(coins() * c.fpct / 100)) * (g.costMul || 1); }
+const funNeedsWork = () => { const w = store.get('funw', null); return !!(w && w.d === today() && w.need && funN() >= CFG().free); };
+const funWorked = () => { if (live() && store.get('funw', null)) store.set('funw', null); };
+// ---- what happened on each board, for the adults' report. One total per day, game and level:
+// [boards, won, left unfinished, right answers, wrong answers, seconds of play, coins earned]
+const dayKey = () => { const d = new Date(); return String(d.getFullYear() % 100).padStart(2, '0') + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); };
+function logBoard(id, level, won, right, wrong, secs, got) {
+  if (!live()) return; const L = store.get('log', {}), k = dayKey() + '|' + id + '|' + level, r = L[k] || [0, 0, 0, 0, 0, 0, 0];
+  r[0]++; r[won ? 1 : 2]++; r[3] += right; r[4] += wrong; r[5] += Math.round(secs); r[6] += got; L[k] = r;
+  const keys = Object.keys(L); if (keys.length > 1500) keys.sort().slice(0, 400).forEach(o => { const m = o.slice(0, 4) + '00' + o.slice(6), a = L[m] || [0, 0, 0, 0, 0, 0, 0]; if (o !== m) { L[o].forEach((v, i) => a[i] += v); L[m] = a; delete L[o]; } });   // old days are folded into their month
+  store.set('log', L);
+}
+document.addEventListener('pointerdown', () => { if (App.tick) App.tick(); }, true);
 function track(id, field, n = 1) { if (!live() || !(n > 0)) return; const s = store.get('stats', {}); const r = s[id] = s[id] || { right: 0, wrong: 0, wins: 0, plays: 0 }; r[field] = (r[field] || 0) + n; store.set('stats', s); }
 function trackMiss(key, d = 1) { if (!key || !live()) return; const m = store.get('miss', {}); m[key] = Math.max(0, (m[key] || 0) + d); if (!m[key]) delete m[key]; store.set('miss', m); }
 // spaced revision of single facts: right answers push a fact further into the future, a miss brings it straight back
@@ -146,7 +161,7 @@ const shownLevel = g => Math.max(store.get('shown', {})[g.id] || 1, Math.floor(d
 // ================= algebra chapters unlock the other games
 const chapN = () => store.get('chapN', 0);
 function isOpen(g) { return App.parent || bandOf() === 0 || !g.chapter || g.chapter <= chapN(); }
-function passChapter(n) { const was = chapN(); if (!live() || n <= was) return []; store.set('chapN', n); return App.games.filter(g => g.chapter > was && g.chapter <= n && g.id !== 'alg' && fits(g, bandOf()) && !g.sub); }
+function passChapter(n) { const was = chapN(); if (!live() || n <= was) return []; funWorked(); store.set('chapN', n); return App.games.filter(g => g.chapter > was && g.chapter <= n && g.id !== 'alg' && fits(g, bandOf()) && !g.sub); }
 // ================= daily quest: one board from each of three games
 function quest() {
   let q = store.get('quest', null);
@@ -308,7 +323,7 @@ function register(g) {
 const gameById = id => App.games.find(g => g.id === id);
 const closeWinCard = () => document.querySelectorAll('.winGate').forEach(n => n.remove());
 function tileFor(g, o = {}) {
-  const locked = !isOpen(g), sub = o.sub || (g.fun ? 'Costs ' + funCost(g) + ' coins' : g.folder ? '' : 'Level ' + shownLevel(g));
+  const locked = !isOpen(g), sub = o.sub || (g.fun ? (App.parent ? 'Free in parent mode' : funNeedsWork() ? 'Do one puzzle first' : funCost(g) ? 'Costs ' + funCost(g) + ' coins' : 'Free today') : g.folder ? '' : 'Level ' + shownLevel(g));
   return el('button', { class: 'tile' + (locked ? ' lock' : '') + (o.wide ? ' wide' : ''), 'data-id': g.id, style: `background:var(--${g.color})`, onclick: () => locked ? toast('Finish algebra chapter ' + g.chapter + ' to open this.', false) : openGame(g, o.from) },
     el('img', { src: icon(g.icon), alt: '' }), el('div', {}, el('div', { class: 'nm' }, g.name), el('div', { class: 'st' }, locked ? 'Opens after chapter ' + g.chapter : sub)));
 }
@@ -395,6 +410,7 @@ function openGame(g, from, resume) {
         if (ctx.wrongs === 0 && !ctx.timed) { (tm[key] = tm[key] || []).push(Math.round(T)); if (tm[key].length > 5) tm[key].shift(); store.set('tm', tm); }
         questDone(g.sub || g.id);
       }
+      if (!g.fun) funWorked(); endBoard(true);
       stopClock();
       if (!g.noNew) setTimeout(() => { const s = $('#status'); if (!s.querySelector('.next')) s.append(el('button', { class: 'pill g next', onclick: () => go(false) }, g.fun ? 'Play again ▶' : 'Next puzzle ▶')); }, 80);
       if (!g.noNew) ctx.after(() => winCard(msg), g.winDelay || 900);
@@ -436,10 +452,17 @@ function openGame(g, from, resume) {
     if (cs.t <= cs.floor) { const m = store.get('mast', {}); if (!m[k]) { m[k] = 1; store.set('mast', m); setTimeout(() => toast('Level mastered!'), 2600); } }
     cs.fresh = false; cs.miss = 0; cs.t = Math.max(cs.floor, Math.round(cs.t * 0.9)); all[k] = cs; store.set('ck', all);
   }
+  // write this board to the log once: when it is won, left, or replaced by a new one. Untouched boards are not counted.
+  // Seconds are time actually playing: a gap of more than 45 seconds between touches counts as 45.
+  function endBoard(won) {
+    if (ctx._logged || !ctx.t0) return; if (!won && !(ctx.got > 0 || ctx.wrongs > 0 || ctx.touched)) return; ctx._logged = true; App.tick && App.tick();
+    logBoard(g.id, ctx.level, won, ctx.got, ctx.wrongs, ctx.act / 1000, ctx.coinsHere);
+  }
   function start(keep) {
+    endBoard(false);
     if (padResolve) padResolve(null); stopSpeak(); stopClock(); closeWinCard();
     App.gen = (App.gen || 0) + 1;
-    ctx.stage.innerHTML = ''; ctx.stage.scrollTop = 0; ctx.setCheck(null); ctx._new = null; ctx.prompt = ''; ctx.wrongs = 0; ctx.checked = false; ctx.got = 0; ctx.total = 0; ctx.won = false; ctx.coinsHere = 0; ctx.clockLost = false; ctx._skip = 0; ctx._best = 0; ctx._inst = ''; ctx._seen = null; ctx.touched = false; ctx.stage.onpointerdown = () => { ctx.touched = true; };
+    ctx.stage.innerHTML = ''; ctx.stage.scrollTop = 0; ctx.setCheck(null); ctx._new = null; ctx.prompt = ''; ctx.wrongs = 0; ctx.checked = false; ctx.got = 0; ctx.total = 0; ctx.won = false; ctx.coinsHere = 0; ctx.clockLost = false; ctx._skip = 0; ctx._best = 0; ctx._inst = ''; ctx._seen = null; ctx.touched = false; ctx.stage.onpointerdown = () => { ctx.touched = true; }; ctx.t0 = 0; ctx._logged = false; ctx.act = 0; ctx.lastAct = Date.now(); App.tick = () => { const n = Date.now(); ctx.act += Math.min(45000, n - ctx.lastAct); ctx.lastAct = n; };
     if (keep) { ctx.level = Math.min(keep.level, nl - 1); ctx.frac = keep.frac || 0; ctx.seed = keep.seed; ctx._skip = keep.got; }
     else { const d = ctx.manual != null ? ctx.manual + 1 : dialGet(g); ctx.level = Math.min(nl - 1, Math.floor(d) - 1); ctx.frac = d - Math.floor(d); ctx.seed = (Math.random() * 4294967296) >>> 0; }
     const lv = $('#levels'); lv.innerHTML = '';
@@ -448,10 +471,12 @@ function openGame(g, from, resume) {
     $('#btnNew').hidden = !!g.noNew; $('#btnNew').textContent = PHONE ? '🔄 New' : '🔄 New puzzle';
     ctx.status('');
     if (g.fun && !App.parent && !ctx.paid) {
-      const cost = funCost(g), can = coins() >= cost; lv.innerHTML = ''; $('#btnNew').hidden = true;
-      ctx.stage.append(el('div', { class: 'card', style: 'text-align:center;max-width:520px' }, el('img', { src: icon(g.icon), alt: '', style: 'width:140px;height:140px' }), el('h3', {}, can ? `Play for ${cost} coins?` : `This game costs ${cost} coins.`),
-        el('p', { class: 'big' }, `You have ${coins()}. ` + (can ? 'The first fun game each day is cheaper.' : 'Earn coins by doing puzzles.')),
-        el('div', { class: 'row', style: 'justify-content:center' }, can ? el('button', { class: 'pill g', id: 'payPlay', style: 'font-size:24px;padding:14px 30px', onclick: () => { if (spendCoins(cost)) { store.set('fun_' + today(), store.get('fun_' + today(), 0) + 1); ctx.paid = true; track(g.id, 'plays'); start(); } } }, 'Play ▶') : null, el('button', { class: 'pill s', onclick: back }, 'Back'))));
+      const cost = funCost(g), wait = funNeedsWork(), can = !wait && coins() >= cost, C = CFG(); lv.innerHTML = ''; $('#btnNew').hidden = true;
+      const play = () => { if (spendCoins(cost)) { store.set('fun_' + today(), funN() + 1); store.set('funw', { d: today(), need: true }); ctx.paid = true; track(g.id, 'plays'); start(); } };
+      ctx.stage.append(el('div', { class: 'card', style: 'text-align:center;max-width:520px' }, el('img', { src: icon(g.icon), alt: '', style: 'width:140px;height:140px' }),
+        el('h3', {}, wait ? 'Finish one puzzle first' : !cost ? 'Your free game for today!' : can ? `Play for ${cost} coins?` : `This game costs ${cost} coins.`),
+        el('p', { class: 'big' }, wait ? 'You have just had a fun game. Finish one learning puzzle, then come back and play again.' : !cost ? 'The first fun game each day is free.' : `You have ${coins()}. After the free one, a fun game costs one coin in every ${Math.round(100 / C.fpct)} you have` + (g.costMul > 1 ? ', and this game costs double.' : '.') + (can ? '' : ' Earn coins by doing puzzles.')),
+        el('div', { class: 'row', style: 'justify-content:center' }, can ? el('button', { class: 'pill g', id: 'payPlay', style: 'font-size:24px;padding:14px 30px', onclick: play }, 'Play ▶') : null, el('button', { class: 'pill s', id: 'payBack', onclick: back }, wait ? 'Choose a puzzle' : 'Back'))));
       return;
     }
     ctx.t0 = Date.now();
@@ -464,8 +489,8 @@ function openGame(g, from, resume) {
     const frac = ctx.total ? ctx.got / ctx.total : 0, fee = live() && !g.fun && !g.noQuitFee && ctx.got > 0 && !ctx.won && frac < 0.8;
     const started = !ctx.won && !g.folder && (ctx.got > 0 || ctx.wrongs > 0 || ctx.touched) && !(g.fun && !App.parent && !ctx.paid);
     if (!started) { if (!fee) store.set('open', null); return then(); }
-    const text = fee ? (coins() > 0 ? 'Leaving now costs 1 coin. Finish it and you keep everything.' : 'You are so close. Keep going!') : g.fun && !App.parent ? 'You paid coins for this game. Leaving ends it.' : 'This puzzle will be gone if you leave.';
-    confirmBox('Leave this puzzle?', text, 'Leave', 'Keep playing', yes => { if (!yes) return; if (fee) { spendCoins(Math.min(1, coins())); if (ctx.manual == null && !g.noDial) dialSet(g, dialGet(g) - 0.2); } store.set('open', null); then(); });
+    const text = fee ? (coins() > 0 ? 'Leaving now costs 1 coin. Finish it and you keep everything.' : 'You are so close. Keep going!') : g.fun && !App.parent ? 'Leaving ends this game. It still counts as your fun game.' : 'This puzzle will be gone if you leave.';
+    confirmBox('Leave this puzzle?', text, 'Leave', 'Keep playing', yes => { if (!yes) return; endBoard(false); if (fee) { spendCoins(Math.min(1, coins())); if (ctx.manual == null && !g.noDial) dialSet(g, dialGet(g) - 0.2); } store.set('open', null); then(); });
   }
   const back = () => from ? openGame(from) : showHome();
   function go(ask) { const f = () => { ctx.paid = false; ctx.timed = false; ctx._new ? ctx._new() : start(); }; ask ? leave(f) : f(); }

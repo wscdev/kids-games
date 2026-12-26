@@ -260,3 +260,5 @@ th{font-size:14px;color:#666}
 #toast{top:auto;bottom:max(26px,env(safe-area-inset-bottom));max-width:92vw;text-align:center}
 .phone #toast{top:auto;bottom:max(18px,env(safe-area-inset-bottom))}
 .pbar{background:rgba(128,128,128,.28)}
+
+table.rep{width:100%;border-collapse:collapse}table.rep th,table.rep td{padding:5px 8px;text-align:right;border-bottom:1px solid var(--line,#e9ecef);white-space:nowrap}table.rep th:first-child,table.rep td:first-child{text-align:left}table.rep th{font-size:13px}

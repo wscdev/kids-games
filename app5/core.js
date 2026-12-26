@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '5.1.10.0000';   // set by the build: big version . small version . code build . picture build
+const VERSION = '5.1.11.0000';   // set by the build: big version . small version . code build . picture build
 // is version a newer than version b? Compared part by part as numbers
 const verNewer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; };
 // ================= helpers

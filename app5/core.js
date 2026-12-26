@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '5.1.6.0000';   // set by the build: big version . small version . code build . picture build
+const VERSION = '5.1.7.0000';   // set by the build: big version . small version . code build . picture build
 // is version a newer than version b? Compared part by part as numbers
 const verNewer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; };
 // ================= helpers
@@ -158,7 +158,7 @@ function quest() {
 }
 function questDone(id) {
   if (!live()) return; const q = quest(); if (!q.ids.includes(id) || q.done.includes(id)) return;
-  q.done.push(id); if (q.done.length === q.ids.length && !q.paid) { q.paid = true; setTimeout(() => { toast('Daily quest done! 10 extra coins.'); addCoins(10); }, 2300); }
+  q.done.push(id); if (q.done.length === q.ids.length && !q.paid) { q.paid = true; setTimeout(() => { toast('Today\'s bonus earned! 10 extra coins.'); addCoins(10); }, 2300); }
   store.set('quest', q);
 }
 function applyTheme() { const t = store.get('g_theme', null), dark = t ? t === 'night' : matchMedia('(prefers-color-scheme: dark)').matches; document.body.className = dark ? 'night' : 'day'; const m = $('meta[name=theme-color]'); if (m) m.content = dark ? '#1a2140' : '#f6efe2'; }
@@ -318,14 +318,14 @@ function showHome() {
   if (op && !App.parent && !resumeTried[App.player]) { resumeTried[App.player] = 1; const g = gameById(op.id); if (g && op.got > 0 && isOpen(g)) { setTimeout(() => toast('Back to your puzzle.'), 300); return openGame(g, null, op); } }
   resumeTried[App.player] = 1;
   h.append(el('div', { class: 'me' }, el('img', { class: 'av', src: avatarSrc(p.avatar), alt: '' }), el('div', { class: 'who' }, el('h1', {}, p.name)), el('span', { class: 'coinSlot' }),
-    el('button', { class: 'rnd', id: 'btnTheme', 'aria-label': 'Day or night', onclick: toggleTheme }, document.body.classList.contains('night') ? '🌙' : '☀️'),
+    el('button', { class: 'rnd lbl', id: 'btnTheme', 'aria-label': 'Day or night colours', onclick: () => { toggleTheme(); showHome(); } }, document.body.classList.contains('night') ? '🌙' : '☀️', el('small', {}, document.body.classList.contains('night') ? 'Night' : 'Day')),
     P.length > 1 ? el('button', { class: 'rnd', id: 'btnSwitch', 'aria-label': 'Switch player', onclick: () => { App.player = -1; App.parent = false; showHome(); } }, el('img', { src: icon('guest'), alt: '' })) : null,
     el('button', { class: 'rnd', id: 'btnParent', 'aria-label': 'Parent', onclick: () => App.parent ? showParent() : parentGate(showParent) }, el('img', { src: icon(App.parent ? 'parentkey' : 'padlock'), alt: '' }))));
   if (App.parent) h.append(el('p', { class: 'note' }, 'Parent mode is on: every game is open and free, and nothing is recorded. ', el('button', { class: 'pill s', style: 'padding:4px 12px;font-size:15px', onclick: () => { App.parent = false; showHome(); } }, 'Leave parent mode')));
   const mine = App.games.filter(g => !g.sub && (g.bands.includes(b) || App.parent));
   if (!App.parent) {
-    const q = quest(); if (q.ids.length) h.append(el('div', { class: 'quest' }, el('img', { src: icon('quest'), alt: '' }), el('span', {}, q.paid ? 'Daily quest done!' : 'Daily quest: finish one board of each for 10 coins'),
-      ...q.ids.map(id => { const g = gameById(id); return g ? el('span', { class: 'q' + (q.done.includes(id) ? ' done' : '') }, g.name) : null; })));
+    const q = quest(); if (q.ids.length) h.append(el('div', { class: 'quest' }, el('img', { src: icon('quest'), alt: '' }), el('span', {}, q.paid ? 'Today\'s bonus earned: 10 extra coins!' : `Today's bonus: finish one puzzle in each of these ${q.ids.length} games and get 10 extra coins. ${q.done.length} of ${q.ids.length} done.`),
+      ...q.ids.map(id => { const g = gameById(id); return g ? el('button', { class: 'q' + (q.done.includes(id) ? ' done' : ''), 'data-quest': id, onclick: () => openGame(g) }, (q.done.includes(id) ? '✓ ' : '▶ ') + g.name) : null; })));
   }
   const alg = mine.find(g => g.id === 'alg');
   if (alg) { const n = chapN(); h.append(el('div', { class: 'tiles', style: 'margin-top:16px' }, tileFor(alg, { wide: true, sub: n >= 12 ? 'All 12 chapters done' : 'Chapter ' + (n + 1) + ' of 12' + (alg.chapterName ? ': ' + alg.chapterName(n + 1) : '') }))); }

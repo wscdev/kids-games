@@ -224,3 +224,7 @@ th{font-size:14px;color:#666}
 
 #pad.keysOnly #padKeys .key{width:auto;height:76px;font-size:34px}
 .phone #pad.keysOnly #padKeys .key{width:auto;height:62px;font-size:28px}
+
+.rnd.lbl{width:auto;border-radius:99px;padding:0 14px;display:flex;gap:6px;align-items:center}.rnd.lbl small{font-size:14px;font-weight:800}
+.phone .rnd.lbl{padding:0 10px}.phone .rnd.lbl small{font-size:12px}
+.quest .q{font-weight:800;color:var(--fg);background:transparent}

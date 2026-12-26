@@ -21,7 +21,7 @@ function latinPlay(ctx, n, sol, given, gap, decorate, text) {
   for (let v = 1; v <= n; v++) bar.append(el('button', { class: 'key', 'data-d': v, style: 'width:58px', onclick: () => {
     if (sel < 0) return toast('Tap an empty square first.', false); const q = cells[sel];
     if (sol[q.r][q.c] === v) { q.v = v; q.t.textContent = v; q.t.setAttribute('fill', '#2b8a3e'); filled++; sel = -1; paint(); if (filled % per === 0 || filled === blanks) ctx.earn(1); show(); if (filled === blanks) ctx.win('Solved!'); }
-    else { ctx.miss(); shakeEl(svg); toast(v + ' does not fit there. Look at the clues again.', false); }
+    else { const inRow = cells.some(o => o.r === q.r && o.v === v), inCol = cells.some(o => o.c === q.c && o.v === v); ctx.miss(); shakeEl(svg); toast(inRow || inCol ? `There is already a ${v} in this ${inRow ? 'row' : 'column'}.` : `Not ${v}. It fits this row and column so far, but another clue rules it out. Start with a square you are sure of.`, false); }
   } }, String(v)));
   show();
 }

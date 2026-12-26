@@ -118,7 +118,9 @@ function drawCoins(pop) { document.querySelectorAll('.coinSlot').forEach(n => { 
 // of coins does not buy hours of play, and one learning puzzle has to be finished between fun games.
 const funN = () => store.get('fun_' + today(), 0);
 function funCost(g) { const c = CFG(); return funN() < c.free ? 0 : Math.max(c.fmin, Math.ceil(coins() * c.fpct / 100)) * (g.costMul || 1); }
-const funNeedsWork = () => { const w = store.get('funw', null); return !!(w && w.d === today() && w.need && funN() >= CFG().free); };
+// how many fun games a child may play in a row before a learning puzzle is needed: two for ages 5 to 6, one for older children, unless a parent sets it
+const funGap = p => { p = p || me() || {}; return p.fgap != null && p.fgap !== '' ? Math.max(1, +p.fgap) : bandOf(p) === 0 ? 2 : 1; };
+const funNeedsWork = () => { const w = store.get('funw', null); return !!(w && w.d === today() && (w.n || 0) >= funGap() && funN() >= CFG().free); };
 const funWorked = () => { if (live() && store.get('funw', null)) store.set('funw', null); };
 // ---- what happened on each board, for the adults' report. One total per day, game and level:
 // [boards, won, left unfinished, right answers, wrong answers, seconds of play, coins earned]
@@ -472,10 +474,10 @@ function openGame(g, from, resume) {
     ctx.status('');
     if (g.fun && !App.parent && !ctx.paid) {
       const cost = funCost(g), wait = funNeedsWork(), can = !wait && coins() >= cost, C = CFG(); lv.innerHTML = ''; $('#btnNew').hidden = true;
-      const play = () => { if (spendCoins(cost)) { store.set('fun_' + today(), funN() + 1); store.set('funw', { d: today(), need: true }); ctx.paid = true; track(g.id, 'plays'); start(); } };
+      const play = () => { if (spendCoins(cost)) { store.set('fun_' + today(), funN() + 1); { const w = store.get('funw', null); store.set('funw', { d: today(), n: (w && w.d === today() ? w.n || 0 : 0) + 1 }); } ctx.paid = true; track(g.id, 'plays'); start(); } };
       ctx.stage.append(el('div', { class: 'card', style: 'text-align:center;max-width:520px' }, el('img', { src: icon(g.icon), alt: '', style: 'width:140px;height:140px' }),
         el('h3', {}, wait ? 'Finish one puzzle first' : !cost ? 'Your free game for today!' : can ? `Play for ${cost} coins?` : `This game costs ${cost} coins.`),
-        el('p', { class: 'big' }, wait ? 'You have just had a fun game. Finish one learning puzzle, then come back and play again.' : !cost ? 'The first fun game each day is free.' : `You have ${coins()}. After the free one, a fun game costs one coin in every ${Math.round(100 / C.fpct)} you have` + (g.costMul > 1 ? ', and this game costs double.' : '.') + (can ? '' : ' Earn coins by doing puzzles.')),
+        el('p', { class: 'big' }, wait ? (funGap() > 1 ? `You have had ${funGap()} fun games.` : 'You have just had a fun game.') + ' Finish one learning puzzle, then come back and play again.' : !cost ? 'The first fun game each day is free.' : `You have ${coins()}. After the free one, a fun game costs one coin in every ${Math.round(100 / C.fpct)} you have` + (g.costMul > 1 ? ', and this game costs double.' : '.') + (can ? '' : ' Earn coins by doing puzzles.')),
         el('div', { class: 'row', style: 'justify-content:center' }, can ? el('button', { class: 'pill g', id: 'payPlay', style: 'font-size:24px;padding:14px 30px', onclick: play }, 'Play ▶') : null, el('button', { class: 'pill s', id: 'payBack', onclick: back }, wait ? 'Choose a puzzle' : 'Back'))));
       return;
     }

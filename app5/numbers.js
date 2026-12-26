@@ -274,7 +274,7 @@ register({
         const c1 = circ[ck(s, m)], c2 = circ[ck(m, e)], id = s + '|' + m + '|' + e; if (done.has(id) || !OPS[c1.v] || c2.v !== '=') continue;
         if (OPS[c1.v](G.val[s], G.val[m]) === G.val[e]) {
           done.add(id); fresh++; const col = EQCOL[(done.size - 1) % EQCOL.length], pts = [s, m, e].map(k => xy(k).join(',')).join(' ');
-          gHi.append(sv('polyline', { points: pts, fill: 'none', stroke: col[1], 'stroke-width': 70, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }), sv('polyline', { class: 'fade', points: pts, fill: 'none', stroke: col[0], 'stroke-width': 60, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+          gHi.append(sv('polyline', { points: pts, fill: 'none', stroke: col[1], 'stroke-width': 50, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }), sv('polyline', { class: 'fade', points: pts, fill: 'none', stroke: col[0], 'stroke-width': 41, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
           [c1, c2].forEach(o => { o.lock = true; paintC(o, '#fff', col[1], col[1]); }); ctx.earn(1);
         } else { bad.add(c1); bad.add(c2); const key = id + c1.v; if (!seenBad.has(key)) { seenBad.add(key); ctx.miss(); } }
       }

@@ -197,9 +197,17 @@ register({
 
 // ---- Missing tile
 const MT_SHAPES = ['circle', 'square', 'triangle', 'diamond'], MT_COLS = ['#f03e3e', '#1c7ed6', '#37b24d', '#f59f00'];
+// What can differ between tiles: shape or number of sides, colour, how many, filled or not, size, and which way a shape is turned or flipped.
+// A turned or flipped tile uses a lopsided triangle, because turning a circle or a square shows nothing.
+const MT_RANGE = { shape: [0, 1, 2, 3], sides: [3, 4, 5, 6], colour: [0, 1, 2, 3], count: [1, 2, 3], fill: [0, 1], size: [0, 1, 2], rot: [0, 90, 180, 270], mirror: [0, 1] };
 function mtDraw(a, size = 110) {
-  const svg = sv('svg', { viewBox: '0 0 100 100', width: size, height: size }), n = a.count, pos = n === 1 ? [[50, 50]] : n === 2 ? [[30, 50], [70, 50]] : [[50, 28], [28, 70], [72, 70]], r = n === 1 ? 30 : 19;
-  pos.forEach(([x, y]) => { const at = { fill: a.fill ? MT_COLS[a.colour] : '#fff', stroke: MT_COLS[a.colour], 'stroke-width': 7, 'stroke-linejoin': 'round' }; svg.append(a.shape === 0 ? sv('circle', { cx: x, cy: y, r, ...at }) : a.shape === 1 ? sv('rect', { x: x - r, y: y - r, width: 2 * r, height: 2 * r, ...at }) : a.shape === 2 ? sv('polygon', { points: `${x},${y - r} ${x + r},${y + r} ${x - r},${y + r}`, ...at }) : sv('polygon', { points: `${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}`, ...at })); });
+  const svg = sv('svg', { viewBox: '0 0 100 100', width: size, height: size }), n = a.count, pos = n === 1 ? [[50, 50]] : n === 2 ? [[30, 50], [70, 50]] : [[50, 28], [28, 70], [72, 70]], r = (n === 1 ? 30 : 19) * [0.5, 0.75, 1][a.size == null ? 2 : a.size];
+  pos.forEach(([x, y]) => {
+    const at = { fill: a.fill ? MT_COLS[a.colour] : '#fff', stroke: MT_COLS[a.colour], 'stroke-width': r < 12 ? 5 : 7, 'stroke-linejoin': 'round' }, poly = pts => sv('polygon', { points: pts.map(p => p.map(v => +v.toFixed(1)).join(',')).join(' '), ...at });
+    if ('rot' in a || 'mirror' in a) { const q = r * 0.8, t = poly([[x - q, y + q], [x + q, y + q], [x - q, y - q]]); t.setAttribute('transform', `rotate(${a.rot || 0} ${x} ${y})` + (a.mirror ? ` translate(${2 * x} 0) scale(-1 1)` : '')); return svg.append(t); }
+    if ('sides' in a) { const R = r * 1.12; return svg.append(poly([...Array(a.sides).keys()].map(i => { const an = -Math.PI / 2 + i * 2 * Math.PI / a.sides; return [x + R * Math.cos(an), y + R * Math.sin(an) + (a.sides === 3 ? R * 0.2 : 0)]; }))); }
+    svg.append(a.shape === 0 ? sv('circle', { cx: x, cy: y, r, ...at }) : a.shape === 1 ? sv('rect', { x: x - r, y: y - r, width: 2 * r, height: 2 * r, ...at }) : a.shape === 2 ? poly([[x, y - r], [x + r, y + r], [x - r, y + r]]) : poly([[x, y - r], [x + r, y], [x, y + r], [x - r, y]]));
+  });
   return svg;
 }
 register({
@@ -208,13 +216,25 @@ register({
     pRounds(ctx, 5, (page, lv, done) => {
       // Every row is different from the other two (one thing is set by the row), and the pattern runs along each row:
       // [things that change along a row, things set by the row, things that change on the slant]
-      const keys = ['shape', 'colour', 'count', 'fill'], plan = [[1, 1, 0], [2, 1, 0], [1, 1, 1], [0, 1, 2], [1, 1, 2]][lv], modes = {}, vals = {};
-      const rowKey = pick(['shape', 'colour', 'count']), rest = shuffle(keys.filter(k => k !== rowKey));   // the row thing needs three different values, so never filled or empty
-      keys.forEach(k => { const range = k === 'fill' ? [0, 1] : k === 'count' ? [1, 2, 3] : [0, 1, 2, 3]; vals[k] = sample(range, Math.min(3, range.length)); if (vals[k].length < 3) vals[k].push(vals[k][0]); modes[k] = 'const'; });
-      modes[rowKey] = 'row'; rest.slice(0, plan[0]).forEach(k => modes[k] = 'col'); rest.slice(plan[0], plan[0] + plan[2]).forEach(k => modes[k] = 'diag'); const vary = keys.filter(k => modes[k] !== 'const'); window.__mt = { modes, vals };
-      const at = (r, c) => { const o = {}; keys.forEach(k => o[k] = vals[k][modes[k] === 'const' ? 0 : modes[k] === 'col' ? c : modes[k] === 'row' ? r : (r + c) % 3]); return o; }, ans = at(2, 2), same = (a, b) => keys.every(k => a[k] === b[k]);
-      const grid = el('div', { style: 'display:grid;grid-template-columns:repeat(3,auto);gap:8px;justify-content:center;margin:10px auto' }); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) grid.append(el('div', { style: 'border:3px solid #ced4da;border-radius:14px;background:#fff;width:' + (PHONE ? 84 : 118) + 'px;height:' + (PHONE ? 84 : 118) + 'px;display:grid;place-items:center' }, r === 2 && c === 2 ? el('b', { style: 'font-size:54px;color:#7048e8' }, '?') : mtDraw(at(r, c), PHONE ? 74 : 104)));
-      const opts = [ans]; let guard = 0; while (opts.length < 4 && guard++ < 200) { const o = { ...ans }, k = pick(vary.concat(keys)); o[k] = pick(k === 'fill' ? [0, 1] : k === 'count' ? [1, 2, 3] : [0, 1, 2, 3]); if (!opts.some(x => same(x, o))) opts.push(o); }
+      const plan = [[1, 1, 0], [2, 1, 0], [1, 1, 1], [0, 1, 2], [1, 1, 2]][lv], modes = {}, vals = {};
+      // turning and flipping come in from level 3; counting sides from level 2
+      const orient = lv >= 2 && Math.random() < 0.5 ? pick(['rot', 'rot', 'mirror']) : null, keys = [orient || (lv >= 1 && Math.random() < 0.4 ? 'sides' : 'shape'), 'colour', 'count', 'fill', 'size'];
+      const three = keys.filter(k => MT_RANGE[k].length > 2), rowKey = orient === 'rot' && Math.random() < 0.4 ? 'rot' : pick(three.filter(k => k !== 'rot'));   // the row thing needs three different values
+      let rest = shuffle(keys.filter(k => k !== rowKey)); if (orient && orient !== rowKey) rest = [orient].concat(rest.filter(k => k !== orient));   // a turn or flip is always part of the pattern
+      keys.forEach(k => {
+        const R = MT_RANGE[k];
+        if (k === 'sides') vals[k] = Math.random() < 0.5 ? [3, 4, 5, 6] : [6, 5, 4, 3]; else if (k === 'size') vals[k] = Math.random() < 0.5 ? [0, 1, 2] : [2, 1, 0];              // grows or shrinks in order
+        else if (k === 'rot') { const s = pick(R), d = pick([90, -90]); vals[k] = [0, 1, 2, 3].map(i => (s + i * d + 720) % 360); }                                              // a quarter turn each step
+        else { vals[k] = sample(R, Math.min(3, R.length)); if (vals[k].length < 3) vals[k].push(vals[k][0]); }
+        modes[k] = 'const';
+      });
+      modes[rowKey] = 'row'; rest.slice(0, plan[0]).forEach(k => modes[k] = 'col'); rest.slice(plan[0], plan[0] + plan[2]).forEach(k => modes[k] = 'diag');
+      if (modes.size === 'const') vals.size = [2, 2, 2]; const vary = keys.filter(k => modes[k] !== 'const');
+      // four tiles in a row when a full turn or a run of sides goes along it, so the whole run can be seen
+      const C = lv >= 2 && (modes.rot === 'col' || modes.sides === 'col') ? 4 : 3; window.__mt = { modes, vals, C };
+      const at = (r, c) => { const o = {}; keys.forEach(k => o[k] = vals[k][modes[k] === 'const' ? 0 : modes[k] === 'col' ? c % vals[k].length : modes[k] === 'row' ? r : (r + c) % 3]); return o; }, ans = at(2, C - 1), same = (a, b) => keys.every(k => a[k] === b[k]);
+      const grid = el('div', { style: `display:grid;grid-template-columns:repeat(${C},auto);gap:8px;justify-content:center;margin:10px auto` }); for (let r = 0; r < 3; r++) for (let c = 0; c < C; c++) grid.append(el('div', { style: 'border:3px solid #ced4da;border-radius:14px;background:#fff;width:' + (PHONE ? 84 : 118) + 'px;height:' + (PHONE ? 84 : 118) + 'px;display:grid;place-items:center' }, r === 2 && c === C - 1 ? el('b', { style: 'font-size:54px;color:#7048e8' }, '?') : mtDraw(at(r, c), PHONE ? 74 : 104)));
+      const opts = [ans]; let guard = 0; while (opts.length < 4 && guard++ < 200) { const o = { ...ans }, k = pick(vary.concat(keys)); o[k] = pick(MT_RANGE[k]); if (!opts.some(x => same(x, o))) opts.push(o); }
       page.append(el('h2', { class: 'bigq' }, 'Which tile finishes the pattern?'), grid); window.__ans = 1; pChoices(page, shuffle(opts).map(o => { const n = mtDraw(o, PHONE ? 64 : 90); n.__o = o; return n; }), n => same(n.__o, ans), done, '');
     });
   }

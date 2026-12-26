@@ -198,21 +198,31 @@ const CB_COL = ['#f03e3e', '#1c7ed6', '#37b24d', '#f59f00', '#9c36b5', '#0ca678'
 register({
   id: 'code', name: 'Code breaker', icon: 'code', group: 'Puzzles', chapter: 4, levels: ['3 pegs, 4 colours', '4 pegs, 5 colours', '4 pegs, 6 colours', 'Colours can repeat', '5 pegs, 7 colours'],
   start(ctx) {
-    const [P, C, rep] = [[3, 4, 0], [4, 5, 0], [4, 6, 0], [4, 6, 1], [5, 7, 1]][ctx.level], code = rep ? Array.from({ length: P }, () => RI(0, C - 1)) : sample([...Array(C).keys()], P), MAX = 8;
-    const page = el('div', { class: 'page', style: 'text-align:center' }), hist = el('div'), slots = el('div', { class: 'row', style: 'justify-content:center;margin:12px 0' }), pal = el('div', { class: 'row', style: 'justify-content:center' }); let cur = [], n = 0, over = false; ctx.stage.append(page); ctx.goal(3); window.__dbg = { code };
-    const peg = (c, sz = 46) => el('span', { style: `display:inline-block;width:${sz}px;height:${sz}px;border-radius:50%;background:${c == null ? '#e9ecef' : CB_COL[c]};border:3px solid #343a40;margin:3px` });
-    const drawCur = () => { slots.innerHTML = ''; for (let i = 0; i < P; i++) slots.append(el('button', { onclick: () => { cur.splice(i, 1); drawCur(); } }, peg(cur[i], 58))); };
+    const [P, C, rep] = [[3, 4, 0], [4, 5, 0], [4, 6, 0], [4, 6, 1], [5, 7, 1]][ctx.level], code = rep ? Array.from({ length: P }, () => RI(0, C - 1)) : sample([...Array(C).keys()], P), MAX = 8, each = ctx.level < 3;   // the first three levels mark every peg; after that only counts are given
+    const page = el('div', { class: 'page', style: 'text-align:center' }), hist = el('div'), secret = el('div', { class: 'row', style: 'justify-content:center;gap:4px' }), slots = el('div', { class: 'row', style: 'justify-content:center;margin:6px 0' }), pal = el('div', { class: 'row', style: 'justify-content:center' }), turn = el('h3', { style: 'margin:14px 0 2px' }); let cur = [], n = 0, over = false; ctx.stage.append(page); ctx.goal(3); window.__dbg = { code };
+    const SZ = PHONE ? 0.8 : 1, peg = (c, sz = 46, q) => el('span', { style: `display:inline-grid;place-items:center;width:${sz * SZ}px;height:${sz * SZ}px;border-radius:50%;background:${c == null ? '#e9ecef' : CB_COL[c]};border:3px solid #343a40;margin:3px;font-weight:800;font-size:${sz * SZ * 0.5}px;color:#868e96` }, q || '');
+    const MARK = { y: ['✓', '#2b8a3e', '#d3f9d8'], m: ['↔', '#e67700', '#fff3bf'], n: ['✗', '#868e96', '#f1f3f5'] }, mark = (k, sz = 38) => el('span', { style: `display:inline-grid;place-items:center;width:${sz * SZ}px;height:${26 * SZ}px;margin:0 6px;border-radius:8px;font-weight:800;font-size:${18 * SZ}px;color:${MARK[k][1]};background:${MARK[k][2]}` }, MARK[k][0]);
+    const showSecret = open => { secret.innerHTML = ''; secret.append(el('b', { style: 'margin-right:8px' }, open ? 'The code was:' : 'Secret code:'), ...code.map(c => open ? peg(c, 42) : peg(null, 42, '?'))); };
+    const drawCur = () => { slots.innerHTML = ''; for (let i = 0; i < P; i++) slots.append(el('button', { onclick: () => { cur.splice(i, 1); drawCur(); } }, peg(cur[i], 58))); go.disabled = cur.length < P || over; go.style.opacity = go.disabled ? .45 : 1; turn.textContent = over ? '' : `Your guess ${n + 1} of ${MAX}`; };
     const score = g => { let b = 0; const cc = Array(C).fill(0), gc = Array(C).fill(0); g.forEach((v, i) => { if (v === code[i]) b++; else { cc[code[i]]++; gc[v]++; } }); return [b, cc.reduce((s, v, i) => s + Math.min(v, gc[i]), 0)]; };
-    for (let c = 0; c < C; c++) pal.append(el('button', { 'data-c': c, onclick: () => { if (over || cur.length >= P || (!rep && cur.includes(c))) return; cur.push(c); drawCur(); } }, peg(c, 62)));
-    ctx.setCheck(() => {
-      if (over) return; if (cur.length < P) return toast('Fill every space first.', false); const [b, w] = score(cur); n++;
-      hist.append(el('div', { class: 'row', style: 'justify-content:center;gap:4px' }, el('b', { style: 'width:28px' }, n + '.'), cur.map(c => peg(c, 38)), el('span', { class: 'big', style: 'margin-left:14px;min-width:230px;text-align:left' }, `${b} in the right place, ${w} right colour, wrong place`)));
-      if (b === P) { over = true; ctx.earn(3); ctx.win('Code cracked in ' + n + '!'); }
-      else if (n >= MAX) { over = true; hist.append(el('div', { class: 'row', style: 'justify-content:center;margin-top:8px' }, el('b', {}, 'The code was: '), code.map(c => peg(c, 38)))); toast('Out of guesses. Try a new code!', false); $('#status').append(el('button', { class: 'pill g next', onclick: () => $('#btnNew').click() }, 'Next puzzle ▶')); }
-      cur = []; drawCur(); ctx.status(over ? '' : `Guess ${n + 1} of ${MAX}.`);
-    });
-    page.append(el('div', { class: 'card' }, el('p', { class: 'big' }, `A secret code of ${P} colours is hidden. ` + (rep ? 'A colour can be used more than once.' : 'Every colour is different.')), hist, slots, pal, el('p', { class: 'sub' }, 'Tap colours to make a guess, then press Check. Tap a peg to take it back.')));
-    drawCur(); ctx.status(`Guess 1 of ${MAX}.`);
+    for (let c = 0; c < C; c++) pal.append(el('button', { 'data-c': c, onclick: () => { if (over || cur.length >= P) return; if (!rep && cur.includes(c)) return toast('Every colour in the code is different.', false); cur.push(c); drawCur(); } }, peg(c, 62)));
+    const check = () => {
+      if (over) return; if (cur.length < P) return toast('Fill every space first.', false); const [b, w] = score(cur), g = cur.slice(); n++;
+      const line = el('div', { style: 'margin:6px 0' }, el('div', { class: 'row', style: 'justify-content:center;gap:4px;flex-wrap:nowrap' }, el('b', { style: 'width:26px' }, n + '.'), g.map(c => peg(c, 38)), el('b', { style: 'width:26px' })));
+      if (each) line.append(el('div', { class: 'row', style: 'justify-content:center;gap:4px;flex-wrap:nowrap' }, g.map((c, i) => mark(c === code[i] ? 'y' : code.includes(c) ? 'm' : 'n'))));
+      else line.append(el('div', {}, mark('y', 30), el('b', {}, ` ${b} in the right place`)), el('div', {}, mark('m', 30), el('b', {}, ` ${w} right colour, wrong place`)));
+      hist.append(line);
+      if (b === P) { over = true; showSecret(true); ctx.earn(3); ctx.win('Code cracked in ' + n + '!'); }
+      else if (n >= MAX) { over = true; showSecret(true); toast('Out of guesses. Try a new code!', false); $('#status').append(el('button', { class: 'pill g next', onclick: () => $('#btnNew').click() }, 'Next puzzle ▶')); }
+      cur = []; drawCur(); ctx.status(over ? '' : `Guess ${n + 1} of ${MAX}.`); page.parentNode.scrollTop = page.parentNode.scrollHeight;
+    };
+    const go = el('button', { class: 'pill g', id: 'cbGo', style: 'font-size:20px;padding:10px 22px;margin-top:8px', onclick: check }, '✓ Check my guess'); ctx.setCheck(check);
+    const key = (k, t) => el('div', { style: 'display:flex;align-items:center;gap:8px;margin:3px 0;text-align:left' }, mark(k, 30), el('span', {}, t));
+    page.append(el('div', { class: 'card' },
+      el('p', { class: 'big', style: 'margin:0 0 8px' }, `I have hidden ${P} colours in a secret order. Work out the code in ${MAX} guesses or fewer. ` + (rep ? 'A colour can be used more than once.' : 'Every colour is different.')), secret,
+      el('div', { style: 'display:inline-block;margin:10px auto 4px;padding:8px 12px;border-radius:12px;background:#f8f9fa' }, el('b', {}, each ? 'After each guess, every peg gets a mark:' : 'After each guess you are told how many, but not which:'), key('y', 'right colour, in the right place'), key('m', 'right colour, but it belongs in another place'), each ? key('n', 'that colour is not in the code') : null),
+      hist, turn, slots, el('p', { class: 'sub', style: 'margin:2px 0' }, 'Tap colours to fill your guess. Tap a peg to take it back.'), pal, go));
+    showSecret(false); drawCur(); ctx.status(`Guess 1 of ${MAX}.`);
   }
 });
 

@@ -311,8 +311,10 @@ function askInput(kind, cur = '', maxLen = 3) {
 
 // Build one question of a round-based game so that it does not repeat an earlier question on the same board.
 // A question is recognised by its text (whatever order the choices come in) plus how much is drawn; after a few tries a repeat is let through rather than hang.
+// After the second wrong try at one question, show how it is worked out. A game sets ctx.why to a function giving that text.
+function whyHint(ctx, page, tries) { if (tries === 2 && ctx.why && !page.querySelector('.whyBox')) { page.append(el('div', { class: 'explain whyBox' }, el('b', {}, 'Here is how. '), ctx.why())); page.parentNode.scrollTop = page.parentNode.scrollHeight; } }
 function freshRound(ctx, page, build) {
-  ctx._seen = ctx._seen || new Set();
+  ctx._seen = ctx._seen || new Set(); ctx.why = null;
   for (let t = 0; ; t++) { page.innerHTML = ''; build(); const sig = [...page.textContent.replace(/\s/g, '')].sort().join('') + '|' + page.querySelectorAll('svg *').length + '|' + [...page.querySelectorAll('svg [fill]')].slice(0, 40).map(n => n.getAttribute('fill')).join(''); if (!ctx._seen.has(sig) || t >= 40) { ctx._seen.add(sig); return; } }
 }
 // ================= app shell
@@ -379,8 +381,8 @@ function openGame(g, from, resume) {
       let prog = null;
       if (typeof t === 'string') { const m = t.match(/^\s*((?:[A-Za-zÀ-ÿ]+ )?(\d+) (?:of|\/) (\d+)(?: [a-z]+)?)[.:]?\s*([\s\S]*)$/); if (m) { const step = /^(Puzzle|Question|Word|Round)/.test(m[1]); prog = { txt: m[1], n: +m[2] - (step ? 1 : 0), m: +m[3] }; t = m[4] || ctx._inst || ''; if (m[4]) ctx._inst = m[4]; } else if (t) ctx._inst = t; }
       const pr = $('#progress'); pr.hidden = !prog || prog.m <= 1; if (prog) { pr.firstElementChild.textContent = prog.txt; pr.querySelector('u').style.width = Math.max(0, Math.min(100, 100 * prog.n / (prog.m || 1))) + '%'; }
-      const s = $('#status'); s.innerHTML = ''; s.append(...[].concat(t)); if (ctx.prompt) s.prepend(el('button', { class: 'pill o', style: 'padding:6px 12px', onclick: () => speak(ctx.prompt) }, '🔊')); offerClock(); },
-    say(t) { ctx.prompt = t; if (b === 0 || g.voice) speak(t); },
+      const s = $('#status'); s.innerHTML = ''; s.append(...[].concat(t)); if (ctx.prompt) s.prepend(el('button', { class: 'pill o spk', style: 'padding:6px 12px', onclick: () => speak(ctx.prompt) }, '🔊')); offerClock(); },
+    say(t) { ctx.prompt = t; const s = $('#status'); if (s && !s.querySelector('.spk')) s.prepend(el('button', { class: 'pill o spk', style: 'padding:6px 12px', onclick: () => speak(ctx.prompt) }, '🔊')); if (b === 0 || g.voice) speak(t); },
     setCheck(fn) { ctx._check = fn; $('#btnCheck').hidden = !fn; },
     setNew(fn) { ctx._new = fn; },
     goal(n) { ctx.total = n; },

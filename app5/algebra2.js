@@ -233,7 +233,7 @@ register({
 // ================= three algebra games
 function algRounds(ctx, N, make) {
   const page = el('div', { class: 'page kid' }); ctx.stage.append(page); ctx.goal(N); let i = 0;
-  (function next() { page.innerHTML = ''; if (i === N) return ctx.win(); ctx.status(`Puzzle ${i + 1} of ${N}`); let tries = 0, fin = false; const P = ctx.pickLevel(); freshRound(ctx, page, () => make(page, P.l, ok => { if (fin) return; if (ok) { fin = true; if (!tries) ctx.earn(1, { l: P.l }); else ctx.got++; i++; toast(pick(CHEERS)); ctx.after(next, 900); } else { tries++; ctx.miss(); } })); })();
+  (function next() { page.innerHTML = ''; if (i === N) return ctx.win(); ctx.status(`Puzzle ${i + 1} of ${N}`); let tries = 0, fin = false; const P = ctx.pickLevel(); freshRound(ctx, page, () => make(page, P.l, ok => { if (fin) return; if (ok) { fin = true; if (!tries) ctx.earn(1, { l: P.l }); else ctx.got++; i++; toast(pick(CHEERS)); ctx.after(next, 900); } else { tries++; ctx.miss(); whyHint(ctx, page, tries); } })); })();
 }
 const numAsk = (page, label, ans, done) => { window.__ans = ans; const b = el('span', { class: 'bx in', id: 'ansBox' }, '?'); b.onclick = async () => { const v = await askInput('num', '', 3); if (v == null || v === '') return; b.textContent = v; const ok = +v === ans; b.className = 'bx in ' + (ok ? 'good' : 'bad'); if (!ok) { shakeEl(b); toast('Not that one. Try again!', false); } done(ok); }; page.append(el('div', { class: 'eq', style: 'margin:14px 0' }, el('span', { html: rich(label) }), b)); };
 register({
@@ -289,12 +289,14 @@ register({
   id: 'mystery', name: 'Mystery number', icon: 'mystery', group: 'Algebra', chapter: 4, levels: ['One step', 'One step, bigger', 'Two steps', 'Two steps with times', 'Three steps'],
   start(ctx) {
     algRounds(ctx, 5, (page, lv, done) => {
-      const x = RI(2, lv < 1 ? 10 : 12), steps = [], n = lv < 2 ? 1 : lv < 4 ? 2 : 3; let v = x;
+      const x = RI(2, lv < 1 ? 10 : 12), steps = [], back = [], n = lv < 2 ? 1 : lv < 4 ? 2 : 3; let v = x;
       for (let s = 0; s < n; s++) {
         const canMul = lv >= 3 && s === 0, op = canMul ? '×' : pick(v > 4 ? ['+', '−'] : ['+']), k = op === '×' ? RI(2, 4) : RI(1, op === '−' ? Math.min(9, v - 1) : 9);
+        { const was = v, now = op === '+' ? v + k : op === '−' ? v - k : v * k; back.unshift(op === '+' ? `Undo "add ${k}": ${now} − ${k} = ${was}.` : op === '−' ? `Undo "take away ${k}": ${now} + ${k} = ${was}.` : `Undo "times ${k}": ${now} shared into ${k} is ${was}.`); }
         v = op === '+' ? v + k : op === '−' ? v - k : v * k; steps.push(op === '+' ? `I add ${k}.` : op === '−' ? `I take away ${k}.` : k === 2 ? 'I double it.' : `I times it by ${k}.`);
       }
       page.append(el('img', { src: icon('mystery'), alt: '', style: 'width:120px' }), el('h2', { class: 'bigq' }, 'I am thinking of a number.'), el('p', { class: 'big', style: 'font-size:28px' }, steps.join(' ') + ` Now I have ${v}.`), el('p', { class: 'sub' }, 'Work backwards: undo the last thing first.'));
+      ctx.why = () => `Start from ${v} and go backwards. ` + back.join(' ');
       numAsk(page, 'My number was', x, done);
     });
   }

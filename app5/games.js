@@ -138,7 +138,7 @@ function boggleGame(lang) {
       }
       svg.append(line);
       const cur = el('div', { class: 'cur' }), list = el('div', { class: 'words' }), info = el('div', { class: 'big', style: 'margin:6px 0;color:#555;font-size:18px' });
-      right.append(cur, el('div', { class: 'big', style: 'font-size:17px;color:#777;text-align:center;margin-bottom:8px' }, T.tip), info, list);
+      right.append(cur, info, list);
       let sel = [], down = false, moved = false, score = 0; const found = new Set();
       function draw() {
         tiles.forEach((t, i) => { const on = sel.includes(i); t.setAttribute('fill', on ? '#d0bfff' : '#fff3bf'); t.setAttribute('stroke', on ? '#7048e8' : '#fab005'); });
@@ -167,7 +167,7 @@ function boggleGame(lang) {
         draw();
       });
       window.addEventListener('pointerup', () => { if (down && moved && sel.length >= 2 && App.cur && App.cur.id === 'boggle_' + lang) submit(); down = false; });
-      ctx.setCheck(submit); draw(); ctx.status('');
+      ctx.setCheck(submit); draw(); ctx.status(T.tip);
     }
   };
 }

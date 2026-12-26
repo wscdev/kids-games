@@ -31,7 +31,7 @@ function latinPlay(ctx, n, sol, given, gap, decorate, text, rules) {
   };
   for (let v = 1; v <= n; v++) bar.append(el('button', { class: 'key', 'data-d': v, style: 'width:58px', onclick: () => put(v) }, String(v)));
   bar.append(el('button', { class: 'key', 'data-d': 'x', style: 'width:58px', onclick: () => put(0) }, '⌫'), el('button', { class: 'pill g', id: 'gridCheck', style: 'font-size:20px;padding:10px 18px;margin-left:8px', onclick: check }, '✓ Check'));
-  ctx.setCheck(check); show();
+  show();
 }
 // ================= Cage sums
 register({
@@ -120,7 +120,7 @@ register({
       over = true; sel = -1; W.forEach(k => { if (!cells[k].given) cells[k].t.setAttribute('fill', '#2b8a3e'); }); paint(); for (let k = 0; k < todo; k++) ctx.earn(1); show(); ctx.win('Solved!');
     };
     const kw = 'width:' + (PHONE ? 30 : 58) + 'px'; for (let v = 1; v <= 9; v++) bar.append(el('button', { class: 'key', 'data-d': v, style: kw, onclick: () => put(v) }, String(v)));
-    bar.append(el('button', { class: 'key', 'data-d': 'x', style: kw, onclick: () => put(0) }, '⌫'), el('button', { class: 'pill g', id: 'gridCheck', style: 'font-size:20px;padding:10px 18px;margin-left:8px', onclick: check }, '✓ Check')); ctx.setCheck(check);
+    bar.append(el('button', { class: 'key', 'data-d': 'x', style: kw, onclick: () => put(0) }, '⌫'), el('button', { class: 'pill g', id: 'gridCheck', style: 'font-size:20px;padding:10px 18px;margin-left:8px', onclick: check }, '✓ Check'));
     show();
   }
 });
@@ -138,17 +138,17 @@ register({
         target = pool[pool.length - 1]; if (target >= (lv === 4 ? 30 : 10) && target <= (lv === 4 ? 150 : lv >= 2 ? 80 : 30) && !nums.includes(target)) break;
       }
       window.__dbg = { nums, target, path }; ctx.status(`Puzzle ${round + 1} of ${N}`);
-      let tiles = nums.map(v => ({ v })), pickA = null, op = null, tries = 0, locked = false; const row = el('div', { class: 'choices' }), opRow = el('div', { class: 'row', style: 'justify-content:center' }), log = el('div', { class: 'big', style: 'min-height:34px;color:#495057' });
+      let tiles = nums.map(v => ({ v })), pickA = null, op = null, tries = 0, locked = false; const past = []; const row = el('div', { class: 'choices' }), opRow = el('div', { class: 'row', style: 'justify-content:center' }), log = el('div', { class: 'big', style: 'min-height:34px;color:#495057' });
       const draw = () => {
         row.innerHTML = ''; tiles.forEach(t => row.append(el('button', { class: 'choice' + (t === pickA ? ' good' : ''), style: 'font-size:48px', onclick: () => {
           if (locked) return; if (!pickA) { pickA = t; return draw(); } if (t === pickA) { pickA = null; op = null; return draw(); } if (!op) { pickA = t; return draw(); }
           const a = pickA.v, b = t.v, r = op === '+' ? a + b : op === '−' ? a - b : a * b; if (r < 0) { toast('That would go below zero. Try the other way round.', false); return; }
-          log.textContent = `${a} ${op} ${b} = ${r}`; tiles = tiles.filter(x => x !== pickA && x !== t).concat({ v: r }); pickA = null; op = null; draw();
+          past.push({ tiles: tiles.slice(), log: log.textContent }); log.textContent = `${a} ${op} ${b} = ${r}`; tiles = tiles.filter(x => x !== pickA && x !== t).concat({ v: r }); pickA = null; op = null; draw();
           if (r === target && (!all || tiles.length === 1)) { locked = true; if (!tries) ctx.earn(1, { l: lv }); else ctx.got++; round++; toast(pick(CHEERS)); ctx.after(next, 900); }
-          else if (tiles.length === 1) { tries++; ctx.miss(); toast('Not the target. Tap Start again.', false); }
+          else if (tiles.length === 1) { tries++; ctx.miss(); toast(`That makes ${r}, not ${target}. Tap Undo to take back one step.`, false); }
         } }, String(t.v))));
         opRow.innerHTML = ''; ops.forEach(o => opRow.append(el('button', { class: 'key' + (o === op ? ' alt' : ''), 'data-op': o, style: 'width:76px;height:64px', onclick: () => { if (!pickA) return toast('Tap a number first.', false); op = o; draw(); } }, o)));
-        opRow.append(el('button', { class: 'pill s', id: 'tgReset', onclick: () => { if (locked) return; tiles = nums.map(v => ({ v })); pickA = null; op = null; log.textContent = ''; draw(); } }, 'Start again'));
+        opRow.append(el('button', { class: 'pill b', id: 'tgUndo', style: past.length ? '' : 'opacity:.4', onclick: () => { if (locked || !past.length) return; const q = past.pop(); tiles = q.tiles; log.textContent = q.log; pickA = null; op = null; draw(); } }, '↩ Undo'), el('button', { class: 'pill s', id: 'tgReset', onclick: () => { if (locked) return; tiles = nums.map(v => ({ v })); past.length = 0; pickA = null; op = null; log.textContent = ''; draw(); } }, 'Start again'));
       };
       page.append(el('h2', { class: 'bigq' }, 'Make ', el('span', { style: 'background:#ffec99;border-radius:14px;padding:2px 18px;border:3px solid #343a40' }, String(target))), el('p', { class: 'sub' }, 'Tap a number, a sign, then another number. ' + (all ? 'You must use every number.' : 'You do not have to use every number.')), row, opRow, log); draw();
     })();
@@ -177,15 +177,24 @@ register({
     }
     if (!sol) return ctx.restart();
     const M = Math.ceil(n / 2), S = Math.floor(860 / (n + M * 0.62)), off = Math.round(S * M * 0.62), P = 14, Wd = off + n * S + 2 * P, { svg, bar } = pframe(ctx, Wd, Wd), cur = sol.map(r => r.map(() => 0)), rects = []; let mode = 1, done = false; ctx.goal(3); window.__dbg = { sol };
-    rows.forEach((cl, r) => cl.forEach((v, i) => svg.append(cellText(P + off - (cl.length - i - 0.45) * S * 0.56, P + off + r * S + S / 2, v, S * 0.42, '#495057'))));
-    cols.forEach((cl, c) => cl.forEach((v, i) => svg.append(cellText(P + off + c * S + S / 2, P + off - (cl.length - i - 0.45) * S * 0.56, v, S * 0.42, '#495057'))));
+    const rT = rows.map(() => []), cT = cols.map(() => []);
+    rows.forEach((cl, r) => cl.forEach((v, i) => { const t = cellText(P + off - (cl.length - i - 0.45) * S * 0.56, P + off + r * S + S / 2, v, S * 0.42, '#495057'); rT[r].push(t); svg.append(t); }));
+    cols.forEach((cl, c) => cl.forEach((v, i) => { const t = cellText(P + off + c * S + S / 2, P + off - (cl.length - i - 0.45) * S * 0.56, v, S * 0.42, '#495057'); cT[c].push(t); svg.append(t); }));
+    // a clue turns green as soon as its line matches it, so the child can see which lines are settled
+    const lineOf = (isRow, k) => isRow ? cur[k].map(v => v === 1 ? 1 : 0) : cur.map(row => row[k] === 1 ? 1 : 0), marks = () => { rows.forEach((cl, r) => rT[r].forEach(t => t.setAttribute('fill', clue(lineOf(true, r)).join() === cl.join() ? '#2b8a3e' : '#495057'))); cols.forEach((cl, c) => cT[c].forEach(t => t.setAttribute('fill', clue(lineOf(false, c)).join() === cl.join() ? '#2b8a3e' : '#495057'))); };
     const paint = (r, c) => { const q = rects[r * n + c]; q.rc.setAttribute('fill', cur[r][c] === 1 ? '#5f3dc4' : '#fff'); q.x.textContent = cur[r][c] === -1 ? '×' : ''; };
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
       const x = P + off + c * S, y = P + off + r * S, rc = sv('rect', { x, y, width: S, height: S, fill: '#fff', stroke: '#adb5bd', 'stroke-width': 2 }), xx = cellText(x + S / 2, y + S / 2, '', S * 0.6, '#adb5bd'), gg = sv('g', { 'data-rc': r + '-' + c }, rc, xx); svg.append(gg); rects.push({ rc, x: xx });
-      tap(gg, () => { if (done) return; cur[r][c] = cur[r][c] === mode ? 0 : mode; paint(r, c); if (cur.every((row, i) => clue(row.map(v => v === 1 ? 1 : 0)).join() === rows[i].join()) && cols.every((cl, j) => clue(cur.map(row => row[j] === 1 ? 1 : 0)).join() === cl.join())) { done = true; ctx.earn(3); ctx.win('Picture found!'); } });
+      tap(gg, () => { if (done) return; cur[r][c] = cur[r][c] === mode ? 0 : mode; paint(r, c); marks(); if (cur.every((row, i) => clue(row.map(v => v === 1 ? 1 : 0)).join() === rows[i].join()) && cols.every((cl, j) => clue(cur.map(row => row[j] === 1 ? 1 : 0)).join() === cl.join())) { done = true; ctx.earn(3); ctx.win('Picture found!'); } });
     }
     let d = ''; for (let k = 0; k <= n; k += (n >= 8 ? (n === 10 ? 5 : 4) : n)) d += `M${P + off} ${P + off + k * S}H${P + off + n * S}M${P + off + k * S} ${P + off}V${P + off + n * S}`; svg.append(sv('path', { d, stroke: '#343a40', 'stroke-width': 5, fill: 'none' }));
     const mb = el('button', { class: 'pill', id: 'pgMode', onclick: () => { mode = mode === 1 ? -1 : 1; mb.textContent = mode === 1 ? 'Tapping fills a square' : 'Tapping marks an × (empty for sure)'; mb.className = 'pill ' + (mode === 1 ? '' : 's'); } }, 'Tapping fills a square'); bar.append(mb);
-    ctx.status('Each number is a block of filled squares, in order, with a gap between blocks. Fill the grid to find the picture.');
+    const pgCheck = () => { if (done) return; const sum = a => a.reduce((s, v) => s + v, 0), bad = [];
+      for (let k = 0; k < n; k++) for (const isRow of [true, false]) { const cl = isRow ? rows[k] : cols[k], L = lineOf(isRow, k), got = clue(L), nm = (isRow ? 'Row ' : 'Column ') + (k + 1);
+        if (sum(L) > sum(cl)) bad.push({ isRow, k, msg: `${nm} has ${sum(L)} filled squares, but its clue adds up to ${sum(cl)}.` }); else if (got.length && Math.max(...got) > Math.max(...cl)) bad.push({ isRow, k, msg: `${nm} has a block of ${Math.max(...got)}, but its biggest clue is ${Math.max(...cl)}.` }); else if (sum(L) === sum(cl) && got.join() !== cl.join()) bad.push({ isRow, k, msg: `${nm} has the right number of squares, but the blocks should be ${cl.join(', ')} and they are ${got.join(', ')}.` }); }
+      if (bad.length) { bad.forEach(q => (q.isRow ? rT[q.k] : cT[q.k]).forEach(t => t.setAttribute('fill', '#e03131'))); ctx.miss(); return toast(bad[0].msg + (bad.length > 1 ? ' (More clues are marked in red.)' : ''), false); }
+      const ok = rows.filter((cl, r) => clue(lineOf(true, r)).join() === cl.join()).length + cols.filter((cl, c) => clue(lineOf(false, c)).join() === cl.join()).length; toast(`Nothing wrong so far. ${ok} of ${2 * n} lines match their clue.`); };
+    bar.append(el('button', { class: 'pill g', id: 'pgCheck', style: 'margin-left:8px', onclick: pgCheck }, '✓ Check'));
+    ctx.status('A clue of 3 means three filled squares in a row in that line. Two numbers mean two blocks with a gap between. A clue turns green when its line is right. Press Check for help.');
   }
 });

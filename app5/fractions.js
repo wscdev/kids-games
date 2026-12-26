@@ -77,7 +77,7 @@ register({
 register({
   id: 'f_cmp', name: 'Compare', icon: 'f_cmp', group: 'Fractions', sub: 'fractions', levels: flevels('Different bottoms, no pictures'),
   start(ctx) {
-    const lv = flv(ctx), dens = DEN[lv], prs = [], NP = PHONE ? 4 : 6, cols = PHONE ? 1 : 2, pics = lv < 4; ctx.goal(NP);
+    const lv = flv(ctx), dens = DEN[lv], prs = [], NP = PHONE ? 3 : 6, cols = PHONE ? 1 : 2, pics = lv < 4; ctx.goal(NP);
     while (prs.length < NP) {
       let a, b;
       if (lv === 0) { const d = pick(dens); if (Math.random() < 0.5) { a = [1, d]; b = [1, pick(dens.filter(x => x !== d))]; } else { a = [RI(1, d - 1), d]; b = [RI(1, d - 1), d]; } }
@@ -233,7 +233,7 @@ register({
 // ---- two more fraction games: a fraction of a group, and the number line
 function fracRounds(ctx, N, make) {
   const page = el('div', { class: 'page kid' }); ctx.stage.append(page); ctx.goal(N); let i = 0, tries = 0;
-  function next() { page.innerHTML = ''; tries = 0; let fin = false; if (i === N) return ctx.win(); ctx.status(`Question ${i + 1} of ${N}`); freshRound(ctx, page, () => make(page, i, ok => { if (fin) return; if (ok) { fin = true; if (tries === 0) ctx.earn(1); else ctx.got++; i++; toast(pick(CHEERS)); ctx.after(next, 700); } else { tries++; ctx.miss(); toast('Not quite. Try again!', false); } })); }
+  function next() { page.innerHTML = ''; tries = 0; let fin = false; if (i === N) return ctx.win(); ctx.status(`Question ${i + 1} of ${N}`); freshRound(ctx, page, () => make(page, i, ok => { if (fin) return; if (ok) { fin = true; if (tries === 0) ctx.earn(1); else ctx.got++; i++; toast(pick(CHEERS)); ctx.after(next, 700); } else { tries++; ctx.miss(); toast('Not quite. Try again!', false); whyHint(ctx, page, tries); } })); }
   next();
 }
 register({
@@ -244,6 +244,7 @@ register({
       const d = pick(lv >= 3 ? [3, 4, 5, 6, 8, 10] : [2, 3, 4, 5]), k = RI(2, lv >= 3 ? 9 : 5), n = lv === 0 ? 1 : RI(1, d - 1), N = d * k, ans = n * k;
       const q = el('div', { class: 'bigq', style: 'display:flex;justify-content:center;align-items:center;gap:14px' }); const fs = sv('svg', { viewBox: '0 0 70 100', width: 60, height: 86 }); fs.append(fracG(35, 50, n, d, 36, '#5f3dc4')); q.append(fs, 'of ' + N + ' is'); const box = el('span', { class: 'eq' }, el('span', { class: 'bx in', id: 'fofBox' }, '?')); q.append(box); page.append(q);
       if (lv < 2) { const w = Math.min(520, d * 130), svg = sv('svg', { viewBox: `0 0 ${d * 110} ${k * 44 + 20}`, style: `width:${w}px;max-width:100%` }); for (let g = 0; g < d; g++) { svg.append(sv('rect', { x: g * 110 + 6, y: 4, width: 98, height: k * 44 + 12, rx: 14, fill: g < n ? '#fff3bf' : '#f8f9fa', stroke: '#ced4da', 'stroke-width': 3 })); for (let j = 0; j < k; j++) svg.append(sv('circle', { cx: g * 110 + 55, cy: 32 + j * 44, r: 15, fill: g < n ? '#f59f00' : '#adb5bd' })); } page.append(svg, el('p', { class: 'sub' }, N + ' dots shared into ' + d + ' equal groups.')); }
+      ctx.why = () => `Share ${N} into ${d} equal groups: that is ${k} in each group. ${n === 1 ? 'One group' : n + ' groups'} is ${ans}.`;
       window.__ans = ans; box.firstChild.onclick = async () => { const v = await askInput('num', '', 3); if (v == null || v === '') return; box.firstChild.textContent = v; done(+v === ans); };
     });
   }
@@ -254,6 +255,7 @@ register({
     const lv = flv(ctx);
     fracRounds(ctx, 6, (page, i, done) => {
       const d = pick([[2, 3, 4], [3, 4, 5, 6, 8], [6, 8, 10, 12], [2, 3, 4, 5, 6]][Math.min(lv, 3)]), top = lv >= 3 ? 2 : 1, n = lv >= 3 ? RI(d + 1, 2 * d - 1) : RI(1, d - 1), W = 900, x = t => 60 + t * (W - 120) / (d * top);
+      ctx.why = () => `Between 0 and 1 the line is cut into ${d} equal steps. Count ${n} steps along from 0` + (n > d ? ', going past 1.' : '.');
       const q = el('div', { class: 'bigq', style: 'display:flex;justify-content:center;align-items:center;gap:14px' }, 'Tap where'); const fs = sv('svg', { viewBox: '0 0 80 100', width: 66, height: 84 }); fs.append(fracG(40, 50, n, d, 36, '#5f3dc4')); q.append(fs, 'lives.'); page.append(q);
       const svg = sv('svg', { viewBox: `0 0 ${W} 200`, style: 'width:100%;max-width:900px' }); page.append(svg); svg.append(sv('line', { x1: x(0), x2: x(d * top), y1: 90, y2: 90, stroke: '#343a40', 'stroke-width': 6, 'stroke-linecap': 'round' }));
       window.__ans = n;

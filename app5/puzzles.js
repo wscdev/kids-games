@@ -187,7 +187,7 @@ function sudokuPlay(ctx, n) {
     over = true; sel = -1; cells.forEach(q => { if (q.blank) q.t.setAttribute('fill', '#2b8a3e'); }); paint(); for (let k = 0; k < Math.ceil(removed / per); k++) ctx.earn(1); show(); ctx.win('Solved!');
   };
   const kw = 'width:' + (PHONE ? 34 : 58) + 'px'; for (let v = 1; v <= n; v++) bar.append(el('button', { class: 'key', 'data-d': v, style: kw, onclick: () => put(v) }, String(v)));
-  bar.append(el('button', { class: 'key', 'data-d': 'x', style: kw, onclick: () => put(0) }, '⌫'), el('button', { class: 'pill g', id: 'gridCheck', style: 'font-size:20px;padding:10px 18px;margin-left:8px', onclick: check }, '✓ Check')); ctx.setCheck(check);
+  bar.append(el('button', { class: 'key', 'data-d': 'x', style: kw, onclick: () => put(0) }, '⌫'), el('button', { class: 'pill g', id: 'gridCheck', style: 'font-size:20px;padding:10px 18px;margin-left:8px', onclick: check }, '✓ Check'));
   show();
 }
 
@@ -271,7 +271,18 @@ register({
     for (let i = 0; i < n * n; i++) { const x = P + (i % n) * S + S / 2, y = P + Math.floor(i / n) * S + S / 2; svg.append(sv('rect', { x: x - S / 2 + 4, y: y - S / 2 + 4, width: S - 8, height: S - 8, rx: 16, fill: '#fff', stroke: '#ced4da', 'stroke-width': 3 }), sv('text', { x, y: y + 24, 'text-anchor': 'middle', 'font-size': 66, text: pics[grid[i]] })); }
     rowsOn.forEach(r => { let s = 0; for (let c = 0; c < n; c++) s += vals[grid[r * n + c]]; svg.append(cellText(P + n * S + 30, P + r * S + S / 2, '=', 40, '#868e96'), cellText(P + n * S + 85, P + r * S + S / 2, s, 44)); });
     colsOn.forEach(c => { let s = 0; for (let r = 0; r < n; r++) s += vals[grid[r * n + c]]; svg.append(cellText(P + c * S + S / 2, P + n * S + 22, '=', 34, '#868e96'), cellText(P + c * S + S / 2, P + n * S + 72, s, 44)); });
-    pics.forEach((p, k) => { const b = el('span', { class: 'bx in', 'data-pic': k }, '?'); b.onclick = async () => { if (b.classList.contains('good')) return; const v = await askInput('num', '', 2); if (v == null || v === '') return; if (+v === vals[k]) { b.textContent = v; b.className = 'bx in good'; got++; ctx.earn(1); if (got === K) ctx.win(); } else { ctx.miss(); shakeEl(b); toast('Check it against the totals and try again.', false); } }; bar.append(el('span', { class: 'eq sm', style: 'margin:0 10px' }, el('span', { style: 'font-size:40px' }, p), '=', b)); });
-    ctx.status('Each picture hides a number. The same picture is always the same number. Use the totals to find them all.');
+    // free entry: type a number for each picture, change them as often as you like, then Check. Check names the first line that does not add up.
+    const guess = Array(K).fill(null), boxes = []; let over = false;
+    pics.forEach((p, k) => { const b = el('span', { class: 'bx in', 'data-pic': k }, '?'); boxes.push(b); b.onclick = async () => { if (over) return; const v = await askInput('num', '', 2); if (v == null || v === '') return; guess[k] = +v; b.textContent = v; b.className = 'bx in'; }; bar.append(el('span', { class: 'eq sm', style: 'margin:0 10px' }, el('span', { style: 'font-size:40px' }, p), '=', b)); });
+    const lines = rowsOn.map(r => ({ name: 'Row ' + (r + 1), cells: [...Array(n).keys()].map(c => grid[r * n + c]) })).concat(colsOn.map(c => ({ name: 'Column ' + (c + 1), cells: [...Array(n).keys()].map(r => grid[r * n + c]) })));
+    const check = () => {
+      if (over) return; if (guess.every(v => v == null)) return toast('Tap a ? box and type a number first.', false);
+      const bad = lines.map(L => { if (L.cells.some(k => guess[k] == null)) return null; const mine = L.cells.reduce((s, k) => s + guess[k], 0), want = L.cells.reduce((s, k) => s + vals[k], 0); return mine === want ? null : { L, mine, want }; }).filter(Boolean);
+      if (bad.length) { const q = bad[0]; new Set(bad.flatMap(x => x.L.cells)).forEach(k => { if (guess[k] !== vals[k]) boxes[k].className = 'bx in bad'; }); ctx.miss(); shakeEl(svg); return toast(`${q.L.name}: ${q.L.cells.map(k => guess[k]).join(' + ')} makes ${q.mine}, not ${q.want}.`, false); }
+      if (guess.some(v => v == null)) return toast('Right so far. Keep going!');
+      over = true; boxes.forEach(b => b.className = 'bx in good'); for (let k = 0; k < K; k++) ctx.earn(1); ctx.win();
+    };
+    bar.append(el('button', { class: 'pill g', id: 'gridCheck', style: 'font-size:20px;padding:10px 18px;margin-left:8px', onclick: check }, '✓ Check'));
+    ctx.status('Each picture hides a number. The same picture is always the same number. Use the totals to find them all, then press Check.');
   }
 });

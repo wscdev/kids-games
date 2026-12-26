@@ -43,7 +43,7 @@ register({
         return choices(ctx, page, shuffle(opts), ans, next, { yes: `Yes! ${ans}`, key: 'count:' + (step === -1 ? 'back' : step === 1 ? 'on' : 'in ' + step + 's'), l: lvl });
       }
       if (type === 0) {
-        const n = RI(max <= 5 ? 1 : 3, max), e = pick(EM), frames = max > 10 ? 2 : 1, svg = sv('svg', { viewBox: `0 0 ${frames * 480 + 40} 280`, style: 'width:100%;max-height:46vh' });
+        const n = RI(max <= 5 ? 2 : 3, max), e = pick(EM), frames = max > 10 ? 2 : 1, svg = sv('svg', { viewBox: `0 0 ${frames * 480 + 40} 280`, style: 'width:100%;max-height:46vh' });
         const q = el('h2', { class: 'bigq' }, 'Tap each one to count.'); page.append(q, svg); drawFrames(svg, frames); ctx.say('Tap each one to count.');
         let c = 0;
         shuffle([...Array(frames * 10).keys()]).slice(0, n).sort((a, b) => a - b).forEach(cell => {

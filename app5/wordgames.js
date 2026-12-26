@@ -36,22 +36,22 @@ function cryptoGame(lang) {
       const text = pick(pool.length ? pool : CRYPT[lang]).toUpperCase(), used = [...new Set(text.split('').filter(ch => ABC.includes(ch)))], code = {}, nums = shuffle([...Array(ABC.length).keys()].map(i => i + 1)); used.forEach((L, i) => code[L] = nums[i]);
       const vowels = 'AEIOU'.split('').filter(v => used.includes(v)), common = (en ? 'ETAOINS' : 'EAOSNRL').split('').filter(v => used.includes(v)), given = new Set(lv === 0 ? vowels.concat(sample(used.filter(L => !vowels.includes(L)), Math.floor(used.length / 4))) : lv === 1 ? vowels : lv === 2 ? common.slice(0, 3) : lv === 3 ? common.slice(0, 1) : []);
       const guess = {}, page = el('div', { class: 'page', style: 'text-align:center' }), box = el('div', { style: 'display:flex;flex-wrap:wrap;justify-content:center;gap:6px 22px;margin:14px auto;max-width:980px' }), hidden = used.filter(L => !given.has(L)); let done = false, wrongSeen = false; ctx.stage.append(page); ctx.goal(4); window.__dbg = { text, code, hidden };
-      const sz = PHONE ? 30 : 46;
+      const sz = PHONE ? 38 : 46;
       function draw(mark) {
         box.innerHTML = '';
         text.split(' ').forEach(w => box.append(el('div', { style: 'display:flex;gap:3px' }, w.split('').map(ch => {
           if (!ABC.includes(ch)) return el('div', { style: `width:${sz * 0.5}px;font-size:${sz * 0.7}px;font-weight:800;align-self:center` }, ch);
           const open = given.has(ch), v = open ? ch : guess[ch] || '', bad = mark && !open && v && v !== ch;
           return el('button', { 'data-ch': ch, style: `width:${sz}px;display:flex;flex-direction:column;align-items:center;gap:2px`, onclick: () => { if (open || done) return; letterPick(ABC, L => { if (L == null) return; Object.keys(guess).forEach(k => { if (L && guess[k] === L) delete guess[k]; }); if (L) guess[ch] = L; else delete guess[ch]; draw(); check(); }); } },
-            el('span', { style: `width:${sz}px;height:${sz * 1.15}px;border-radius:9px;border:3px solid ${open ? '#adb5bd' : bad ? '#f03e3e' : '#7048e8'};background:${open ? '#f1f3f5' : bad ? '#ffe3e3' : v ? '#f3f0ff' : '#fff'};font-size:${sz * 0.62}px;font-weight:800;display:grid;place-items:center;color:${open ? '#343a40' : '#5f3dc4'}` }, v), el('span', { style: `font-size:${sz * 0.34}px;font-weight:800;color:#868e96` }, String(code[ch])));
+            el('span', { style: `width:${sz}px;height:${sz * 1.15}px;border-radius:9px;border:3px solid ${open ? '#adb5bd' : bad ? '#f03e3e' : '#7048e8'};background:${open ? '#f1f3f5' : bad ? '#ffe3e3' : v ? '#f3f0ff' : '#fff'};font-size:${sz * 0.62}px;font-weight:800;display:grid;place-items:center;color:${open ? '#343a40' : '#5f3dc4'}` }, v), el('span', { style: `font-size:${sz * (PHONE ? 0.42 : 0.34)}px;font-weight:800;color:#868e96` }, String(code[ch])));
         }))));
       }
       function check() {
         if (hidden.some(L => !guess[L])) return; if (hidden.every(L => guess[L] === L)) { done = true; draw(); ctx.earn(4); return ctx.win(en ? 'Code cracked!' : '¡Código resuelto!'); }
         if (!wrongSeen) { wrongSeen = true; } ctx.miss(); draw(true); toast(en ? 'Some letters are not right yet. The red ones need another look.' : 'Algunas letras no están bien. Mira las rojas.', false);
       }
-      page.append(el('p', { class: 'big' }, en ? 'Each number always stands for the same letter. Tap a box and choose its letter.' : 'Cada número es siempre la misma letra. Toca una casilla y elige su letra.'), box); draw();
-      ctx.status(en ? `${hidden.length} different letters to find.` : `Hay ${hidden.length} letras distintas por descubrir.`);
+      page.append(box); draw();
+      ctx.status(en ? `Each number always stands for the same letter. Tap a box and choose its letter. ${hidden.length} different letters to find.` : `Cada número es siempre la misma letra. Toca una casilla y elige su letra. Hay ${hidden.length} letras distintas por descubrir.`);
     }
   };
 }

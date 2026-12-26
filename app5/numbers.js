@@ -250,7 +250,7 @@ register({
   id: 'eq', name: 'Equation Search', icon: 'eq_search', group: 'Numbers', bands: [1, 2], levels: { 1: EQL[1].map(x => x.n), 2: EQL[2].map(x => x.n) },
   start(ctx) {
     const c = EQL[ctx.band][ctx.level]; if (c.rows) return rowsBoard(ctx, c.rows);
-    const n = PHONE ? Math.min(6, c.g) : c.g, cut = PHONE ? 1 : 0, per = {}; Object.keys(c.per).forEach(k => per[k] = Math.max(1, c.per[k] - cut));
+    const n = PHONE ? Math.min(5, c.g) : c.g, cut = PHONE ? 2 : 0, per = {}; Object.keys(c.per).forEach(k => per[k] = Math.max(1, c.per[k] - cut));   // five across on a phone, so the numbers and circles are big enough to read and tap
     const G = genEquations(n, { per, sum: c.sum, mul: c.mul, big: c.big }); if (!G) return ctx.restart();
     const S = 104, P = 62, W = (n - 1) * S + 2 * P, svg = board(ctx, W, W), xy = k => [P + (k % n) * S, P + Math.floor(k / n) * S];
     const gHi = sv('g'), gN = sv('g'), gC = sv('g'); svg.append(gHi, gN, gC);

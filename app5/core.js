@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '5.1.8.0000';   // set by the build: big version . small version . code build . picture build
+const VERSION = '5.1.9.0000';   // set by the build: big version . small version . code build . picture build
 // is version a newer than version b? Compared part by part as numbers
 const verNewer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; };
 // ================= helpers
@@ -533,6 +533,25 @@ function splash(newer) {
   fill(newer); addEventListener('resize', begin); begin(); setTimeout(() => txt.classList.add('in'), newer === undefined ? 1900 : 300);
   if (newer === undefined) newestVersion().then(v => { if (v && verNewer(v, VERSION) && document.body.contains(sp)) fill(v); });
 }
+// ================= the device's Back button (Android) or back swipe goes back one step inside the app instead of closing it
+// While anything is open on top of the home screen, one extra history entry is kept. Back removes that entry, the app steps back once, and the entry is put back if there is still something open.
+const Back = {
+  armed: false,
+  deep() { return !$('#pad').hidden || !!document.querySelector('.gate') || !$('#game').hidden || !!document.querySelector('#home [data-child]'); },
+  sync() { if (Back.deep() && !Back.armed) { try { history.pushState({ pb: 1 }, ''); Back.armed = true; } catch (e) { } } },
+  step() {
+    if (!$('#pad').hidden && padResolve) return padResolve(null);
+    const gates = document.querySelectorAll('.gate'), top = gates[gates.length - 1];
+    if (top) { const no = top.querySelector('#cbNo'); return no ? no.click() : top.remove(); }
+    if (!$('#game').hidden) return $('#btnBack').click();
+    if (document.querySelector('#home [data-child]')) return showHome();
+  },
+  start() {
+    addEventListener('popstate', () => { Back.armed = false; if (Back.deep()) Back.step(); setTimeout(Back.sync, 0); });
+    const mo = new MutationObserver(() => Back.sync()); mo.observe(document.body, { childList: true }); mo.observe($('#home'), { childList: true });
+    [$('#game'), $('#pad')].forEach(n => mo.observe(n, { attributes: true, attributeFilter: ['hidden'] })); Back.sync();
+  }
+};
 // ================= updates
 // Fetch and store version v, then say whether it is in place. The new version's worker is asked for under its own address, so no
 // stale copy anywhere on the way can answer; it stores every file under that file's own content address; only then is the page reloaded.

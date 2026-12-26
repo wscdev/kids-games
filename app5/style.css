@@ -279,3 +279,9 @@ body.night .lfoot{background:rgba(0,0,0,.25)}
 .ldots i.was{background:#8ce99a}.ldots i.on{background:#7048e8;transform:scale(1.25)}
 .lchip{display:inline-grid;place-items:center;min-width:64px;height:64px;padding:0 12px;margin:4px;border-radius:16px;border:4px solid #343a40;font-size:34px;font-weight:800;background:#fff;color:#212529}
 .phone .lchip{min-width:50px;height:50px;font-size:26px}
+
+/* the coin count in a game that is not paying yet: greyed, crossed through, with "no coins" under it */
+#game .coinSlot.off,.gate .coinSlot.off{position:relative}
+#game .coinSlot.off .coin,.gate .coinSlot.off .coin{filter:grayscale(1);opacity:.5}
+#game .coinSlot.off::before,.gate .coinSlot.off::before{content:'';position:absolute;left:-4px;right:-4px;top:50%;height:4px;margin-top:-2px;background:#e03131;border-radius:2px;transform:rotate(-14deg);z-index:2;pointer-events:none}
+#game .coinSlot.off::after{content:'no coins here';position:absolute;left:50%;top:100%;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:800;color:#e03131;pointer-events:none}

@@ -84,6 +84,15 @@ function speak(text) {
   } catch (e) { }
 }
 function stopSpeak() { try { window.speechSynthesis && speechSynthesis.cancel(); } catch (e) { } }
+// asked before a game that pays nothing yet is opened. Yes goes to what switches coins on; the other button plays anyway; Back or "Not now" does neither
+function earnAsk(g, need, play) {
+  const box = el('div', { class: 'gate' }), shut = () => box.remove();
+  box.append(el('div', { class: 'card', style: 'max-width:500px;text-align:center' }, el('div', { class: 'coinSlot off', style: 'display:inline-block;margin-bottom:6px' }, coinNode()), el('h3', {}, 'You will not earn coins in ' + g.name + ' yet'),
+    el('p', { class: 'big' }, 'Coins switch on when you finish ' + need.text + '. ' + (need.next ? need.next + ' ' : '') + (need.wait ? 'You have learned today\'s idea already, so the next one opens tomorrow.' : 'Do you want to earn coins?')),
+    el('div', { class: 'row', style: 'justify-content:center' }, need.wait ? null : el('button', { class: 'pill g', id: 'earnYes', style: 'font-size:20px;padding:12px 20px', onclick: () => { shut(); need.go(); } }, 'Yes, show me how'), el('button', { class: 'pill s', id: 'earnNo', onclick: () => { shut(); play(); } }, 'Play with no coins')),
+    el('button', { class: 'pill w', id: 'cbNo', style: 'margin-top:10px;padding:4px 14px', onclick: shut }, 'Not now')));
+  document.body.append(box);
+}
 function confirmBox(title, text, yes, no, cb) {
   const g = el('div', { class: 'gate' }); const close = v => { g.remove(); cb && cb(v); };
   g.append(el('div', { class: 'card', style: 'max-width:480px;text-align:center' }, el('h3', {}, title), text ? el('p', { class: 'big' }, text) : null,
@@ -172,7 +181,10 @@ function grandfather() { if (App.player < 0 || store.get('gfInit', 0)) return; c
 function earnNeed(g) {   // what still has to be done before this game pays, or null when it pays already
   if (!g || g.fun || g.folder || g.id === 'alg' || bandOf() === 0) return null; if (store.get('gf', {})[g.id]) return null;
   if (g.cat === 'cat_algebra') return chapN() >= g.chapter ? null : { text: 'algebra chapter ' + g.chapter, go: () => openGame(gameById('alg'), gameById('cat_algebra')) };
-  const L = g.needs && LESSONS[g.needs]; return L && !lessonPassed(L.id) ? { text: 'the lesson "' + L.title + '"', go: () => openLesson(L.id, gameById(g.cat)) } : null;
+  const L = g.needs && LESSONS[g.needs]; if (!L || lessonPassed(L.id)) return null;
+  // ideas are learned in order, one a day: point at the next one the child can actually start, which may come before this game's own
+  const first = LESSONS[(LESSON_ORDER[L.cat] || []).find(id => !lessonPassed(id)) || L.id], op = lessonOpen(first.id);
+  return { text: 'the lesson "' + L.title + '"', next: first.id === L.id ? '' : 'The next idea to learn is "' + first.title + '".', wait: !op.ok, go: () => op.ok ? openLesson(first.id, gameById(g.cat)) : (openGame(gameById(g.cat)), toast('One new idea a day in each category. The next one opens tomorrow.', false)) };
 }
 const earnOK = g => !live() || !earnNeed(g);
 function passChapter(n) { const was = chapN(); if (!live() || n <= was) return []; funWorked(); store.set('chapN', n); return App.games.filter(g => g.chapter > was && g.chapter <= n && g.id !== 'alg' && fits(g, bandOf()) && !g.sub && (g.fun || g.cat === 'cat_algebra')); }
@@ -340,7 +352,11 @@ const gameById = id => App.games.find(g => g.id === id);
 const closeWinCard = () => document.querySelectorAll('.winGate').forEach(n => n.remove());
 function tileFor(g, o = {}) {
   const locked = !isOpen(g), sub = o.sub || (g.fun ? (App.parent ? 'Free in parent mode' : funNeedsWork() ? 'Do one puzzle first' : funCost(g) ? 'Costs ' + funCost(g) + ' coins' : 'Free today') : g.folder ? (g.catSub ? g.catSub() : '') : (!App.parent && earnNeed(g) ? 'No coins yet · ' : '') + 'Level ' + shownLevel(g));
-  return el('button', { class: 'tile' + (locked ? ' lock' : '') + (o.wide ? ' wide' : ''), 'data-id': g.id, style: `background:var(--${g.color})`, onclick: () => { if (locked) return toast('Finish algebra chapter ' + g.chapter + ' to open this.', false); openGame(g, o.from); if (typeof offerStrategy === 'function') offerStrategy(g, o.from); } },
+  return el('button', { class: 'tile' + (locked ? ' lock' : '') + (o.wide ? ' wide' : ''), 'data-id': g.id, style: `background:var(--${g.color})`, onclick: () => { if (locked) return toast('Finish algebra chapter ' + g.chapter + ' to open this.', false);
+      // a game that does not pay yet asks first: go and learn the idea so it pays, or play it anyway for no coins
+      const need = live() ? earnNeed(g) : null;
+      if (need) return earnAsk(g, need, () => openGame(g, o.from));
+      openGame(g, o.from); if (typeof offerStrategy === 'function') offerStrategy(g, o.from); } },
     el('img', { src: icon(g.icon), alt: '' }), el('div', {}, el('div', { class: 'nm' }, g.name), el('div', { class: 'st' }, locked ? 'Opens after chapter ' + g.chapter : sub)));
 }
 let resumeTried = {};
@@ -490,8 +506,8 @@ function openGame(g, from, resume) {
     else if (!g.fun && !g.folder && nl > 1) lv.append(el('span', { class: 'chip on' }, (store.get('mast', {})[ckey()] ? '🏅 ' : '') + 'Level ' + (ctx.level + 1) + (names[ctx.level] ? ': ' + names[ctx.level] : '')));
     $('#btnNew').hidden = !!g.noNew; $('#btnNew').textContent = PHONE ? '🔄 New' : '🔄 New puzzle';
     { // a game whose idea has not been learned yet can be played, but pays nothing, and says how to switch coins on
-      const need = live() ? earnNeed(g) : null; ctx.pays = !need; let note = $('#earnNote'); if (!note) { note = el('div', { id: 'earnNote' }); $('#stage').before(note); } note.hidden = !need; note.innerHTML = '';
-      if (need) note.append(el('span', {}, '🪙 No coins here yet. Finish ' + need.text + ' and this game pays coins for good.'), el('button', { class: 'pill o', id: 'earnGo', style: 'padding:4px 12px;margin-left:8px', onclick: () => leave(need.go) }, 'Go there')); }
+      const need = live() ? earnNeed(g) : null; ctx.pays = !need; document.querySelectorAll('#game .coinSlot').forEach(n => n.classList.toggle('off', !!need)); let note = $('#earnNote'); if (!note) { note = el('div', { id: 'earnNote' }); $('#stage').before(note); } note.hidden = !need; note.innerHTML = '';
+      if (need) note.append(el('span', {}, '🪙 No coins here yet. Finish ' + need.text + ' and this game pays coins for good.' + (need.wait ? ' The next idea opens tomorrow.' : '')), need.wait ? null : el('button', { class: 'pill o', id: 'earnGo', style: 'padding:4px 12px;margin-left:8px', onclick: () => leave(need.go) }, need.next ? 'Start learning' : 'Go to the lesson')); }
     ctx.status('');
     if (g.fun && !App.parent && !ctx.paid) {
       const cost = funCost(g), wait = funNeedsWork(), can = !wait && coins() >= cost, C = CFG(); lv.innerHTML = ''; $('#btnNew').hidden = true;

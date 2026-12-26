@@ -66,15 +66,30 @@ function olDraw(G, o = {}) {
   G.used.forEach(i => { const [x, y] = xy(i), c = sv('circle', { cx: x, cy: y, r: 26, fill: '#fff', stroke: '#343a40', 'stroke-width': 5 }), t = cellText(x, y, o.deg ? G.deg[i] : '', 26, G.deg[i] % 2 ? '#e8590c' : '#343a40'), g = sv('g', { 'data-node': i }, sv('circle', { cx: x, cy: y, r: 44, fill: 'transparent' }), c, t); svg.append(g); nodes[i] = { g, c, t }; });
   return { svg, lines, nodes, xy };
 }
+// Trace by tapping dot after dot, or by dragging a finger from dot to dot. Going back to the dot you just came from undoes that step.
 function olTrace(page, G, done) {
-  const D = olDraw(G), used = new Set(); let at = -1; page.append(D.svg);
-  const reset = () => { used.clear(); at = -1; D.lines.forEach(l => l.setAttribute('stroke', '#adb5bd')); paint(); }, paint = () => G.used.forEach(i => D.nodes[i].c.setAttribute('fill', i === at ? '#ffd43b' : '#fff'));
-  G.used.forEach(i => tap(D.nodes[i].g, () => {
-    if (used.size === G.E.length) return; if (at < 0) { at = i; return paint(); }
-    const k = G.E.findIndex((e, k) => !used.has(k) && ((e[0] === at && e[1] === i) || (e[1] === at && e[0] === i))); if (k < 0) return toast('No unused line goes there from here.', false);
-    used.add(k); D.lines[k].setAttribute('stroke', '#7048e8'); at = i; paint();
-    if (used.size === G.E.length) return done(true); if (!G.E.some((e, k) => !used.has(k) && (e[0] === at || e[1] === at))) { toast('Stuck! Some lines are left. Start again from another dot.', false); done(false); ctx.after(reset, 900); }
-  }));
+  const D = olDraw(G), used = new Set(), path = [], via = []; let stuck = false, down = false; page.append(D.svg); D.svg.style.touchAction = 'none';
+  const at = () => path.length ? path[path.length - 1] : -1, band = sv('line', { stroke: '#7048e8', 'stroke-width': 8, 'stroke-linecap': 'round', 'stroke-dasharray': '4 14', 'stroke-opacity': .7, visibility: 'hidden', 'pointer-events': 'none' }); D.svg.prepend(band);
+  const paint = () => { D.lines.forEach((l, k) => l.setAttribute('stroke', used.has(k) ? '#7048e8' : '#adb5bd')); G.used.forEach(i => D.nodes[i].c.setAttribute('fill', i === at() ? '#ffd43b' : path.includes(i) ? '#e5dbff' : '#fff')); };
+  const reset = () => { used.clear(); path.length = 0; via.length = 0; stuck = false; band.setAttribute('visibility', 'hidden'); paint(); };
+  // one step onto dot i; quiet = came from a drag, so no messages for dots that cannot be reached
+  const step = (i, quiet) => {
+    if (used.size === G.E.length) return; const a = at();
+    if (a < 0) { path.push(i); return paint(); }
+    if (i === a) { if (path.length === 1 && !quiet) { path.pop(); paint(); } return; }
+    if (path.length > 1 && i === path[path.length - 2]) { used.delete(via.pop()); path.pop(); stuck = false; return paint(); }
+    const k = G.E.findIndex((e, k) => !used.has(k) && ((e[0] === a && e[1] === i) || (e[1] === a && e[0] === i))); if (k < 0) { if (!quiet) toast('No unused line goes there from here.', false); return; }
+    used.add(k); via.push(k); path.push(i); paint();
+    if (used.size === G.E.length) { band.setAttribute('visibility', 'hidden'); return done(true); }
+    if (!G.E.some((e, k) => !used.has(k) && (e[0] === i || e[1] === i)) && !stuck) { stuck = true; toast('Stuck! Some lines are left. Go back a step, or start again.', false); done(false); }
+  };
+  const pt = e => { const p = D.svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(D.svg.getScreenCTM().inverse()); return [q.x, q.y]; }, near = ([x, y]) => G.used.find(i => { const [nx, ny] = D.xy(i); return Math.hypot(nx - x, ny - y) < 40; });
+  D.svg.addEventListener('pointerdown', e => { e.preventDefault(); const i = near(pt(e)); if (i == null) return; down = true; try { D.svg.setPointerCapture(e.pointerId); } catch (_) {} step(i, false); });
+  D.svg.addEventListener('pointermove', e => {
+    if (!down || at() < 0 || used.size === G.E.length) return; const p = pt(e), i = near(p); if (i != null && i !== at()) step(i, true);
+    if (used.size === G.E.length) return; const [ax, ay] = D.xy(at()); band.setAttribute('x1', ax); band.setAttribute('y1', ay); band.setAttribute('x2', p[0]); band.setAttribute('y2', p[1]); band.setAttribute('visibility', 'visible');
+  });
+  const up = () => { down = false; band.setAttribute('visibility', 'hidden'); }; D.svg.addEventListener('pointerup', up); D.svg.addEventListener('pointercancel', up);
   page.append(el('div', { class: 'row', style: 'justify-content:center' }, el('button', { class: 'pill s', id: 'olReset', onclick: reset }, 'Start again'))); window.__ol = { G, D };
 }
 register({
@@ -82,7 +97,7 @@ register({
   start(ctx) {
     pRounds(ctx, ctx.level < 2 ? 3 : 4, (page, lv, done) => {
       const big = lv >= 1 && !PHONE, cols = big ? 4 : 3, edges = lv === 0 ? RI(5, 7) : RI(8, big ? 12 : 10);
-      if (lv < 2) { const G = olGraph(cols, 3, edges, [0, 2]); page.append(el('h2', { class: 'bigq' }, 'Draw over every line once. Do not lift your finger.'), el('p', { class: 'sub' }, 'Tap a dot to start. Then tap the next dot along a line.')); return olTrace(page, G, done); }
+      if (lv < 2) { const G = olGraph(cols, 3, edges, [0, 2]); page.append(el('h2', { class: 'bigq' }, 'Draw over every line once. Do not lift your finger.'), el('p', { class: 'sub' }, 'Start on a dot. Drag your finger from dot to dot, or tap them one by one. Go back to the dot before to undo.')); return olTrace(page, G, done); }
       if (lv === 2) {
         const can = Math.random() < 0.5, G = olGraph(cols, 3, edges, can ? [0, 2] : [4, 6]); page.append(el('h2', { class: 'bigq' }, 'Can this be drawn in one go?'), olDraw(G, { h: 38 }).svg);
         return pChoices(page, ['Yes, it can', 'No, it cannot'], (o, k) => (k === 0) === can, ok => {

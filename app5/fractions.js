@@ -98,11 +98,14 @@ register({
     ctx.setCheck(() => { let ok = 0; rows.forEach(o => { const d = fcmp(o.a, o.b), want = d > 0 ? '>' : d < 0 ? '<' : '=', g = o.v === want; if (g) ok++; if (o.v) mark(o.bg, g); }); ctx.grade(ok, NP - ok); ok === NP ? ctx.win() : toast(`${ok} of ${NP} right.`, ok > 0); });
   }
 });
+// this game always starts at eighths: with only halves, thirds and quarters there are too few different pieces to fill a board
+const WHOLEL = ['Up to eighths', 'Up to tenths', 'Up to twelfths', 'Twelfths, more pairs', 'Mixed pieces'];
 register({
-  id: 'f_whole', name: 'Make a whole', icon: 'f_whole', group: 'Fractions', sub: 'fractions', levels: flevels('Mixed pieces'),
+  id: 'f_whole', name: 'Make a whole', icon: 'f_whole', group: 'Fractions', sub: 'fractions', levels: { 1: WHOLEL, 2: WHOLEL.slice(1) },
   start(ctx) {
-    const cols = PHONE ? 4 : 6, rows = PHONE ? 6 : 4, lv = flv(ctx), dens = DEN[Math.min(lv + 1, 3)].filter(d => d !== 9), np = 6, K = (r, c) => r * cols + c, mixed = lv >= 4; ctx.goal(np);
-    const nb = k => { const r = Math.floor(k / cols), c = k % cols, o = []; if (c < cols - 1) o.push(k + 1); if (r < rows - 1) o.push(k + cols); if (c > 0) o.push(k - 1); if (r > 0) o.push(k - cols); return o; };
+    const cols = PHONE ? 4 : 6, rows = PHONE ? 6 : 4, lv = flv(ctx), dens = DEN[Math.min(lv + 1, 3)].filter(d => d !== 9), np = lv === 3 ? 8 : 6, K = (r, c) => r * cols + c, mixed = lv >= 4; ctx.goal(np);
+    // neighbours touch sideways, up and down, or corner to corner
+    const nb = k => { const r = Math.floor(k / cols), c = k % cols, o = []; for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const rr = r + dr, cc = c + dc; if ((dr || dc) && rr >= 0 && rr < rows && cc >= 0 && cc < cols) o.push(rr * cols + cc); } return o; };
     let v, pairs;
     for (let at = 0; at < 500; at++) {
       v = new Array(cols * rows).fill(null); pairs = []; let t = 0;
@@ -119,18 +122,19 @@ register({
     if (!v) return ctx.restart();
     const SX = 150, SY = 140, W = cols * SX + 40, Hh = rows * SY + 40, svg = board(ctx, W, Hh), gL = sv('g'), gC = sv('g'); svg.append(gL, gC);
     const xy = k => [20 + SX / 2 + (k % cols) * SX, 20 + SY / 2 + Math.floor(k / cols) * SY], circ = [], used = new Set(); let sel = [], found = 0, busy = false;
-    const show = () => ctx.status(`Found ${found} of ${np} pairs.  Tap two neighbours that add up to a whole.`); window.__dbg = { pairs, gC };
+    const show = () => ctx.status(`Found ${found} of ${np} pairs.  Tap two fractions that touch and add up to a whole. They can touch sideways, up and down, or corner to corner.`); window.__dbg = { pairs, gC };
     const paint = () => circ.forEach((c, k) => c.setAttribute('fill', sel.includes(k) ? '#ffec99' : '#fff'));
     v.forEach((f, k) => {
-      const [x, y] = xy(k), c = sv('circle', { cx: x, cy: y, r: 52, fill: '#fff', stroke: '#ced4da', 'stroke-width': 3 }), g = sv('g', {}, c, fracG(x, y, f[0], f[1], 32)); circ.push(c); gC.append(g);
+      const [x, y] = xy(k), c = sv('circle', { cx: x, cy: y, r: 46, fill: '#fff', stroke: '#ced4da', 'stroke-width': 3 }), g = sv('g', {}, c, fracG(x, y, f[0], f[1], 32)); circ.push(c); gC.append(g);
       tap(g, () => {
         if (busy || used.has(k)) return; if (sel.includes(k)) sel = []; else sel.push(k); paint(); if (sel.length < 2) return;
         const [a, b] = sel;
         if (nb(a).includes(b) && fsum1(v[a], v[b])) {
+          // circles are 46 wide and the band 53: a corner-to-corner band then passes between the other two circles of the square without touching them
           const col = PAL[found % PAL.length], [x1, y1] = xy(a), [x2, y2] = xy(b); used.add(a); used.add(b); found++;
-          gL.append(sv('rect', { class: 'fade', x: Math.min(x1, x2) - 62, y: Math.min(y1, y2) - 62, width: Math.abs(x1 - x2) + 124, height: Math.abs(y1 - y2) + 124, rx: 62, fill: col, 'fill-opacity': .3, stroke: col, 'stroke-width': 7 }));
+          gL.append(sv('line', { x1, y1, x2, y2, stroke: col, 'stroke-width': 106, 'stroke-linecap': 'round' }), sv('line', { class: 'fade', x1, y1, x2, y2, stroke: '#fff', 'stroke-opacity': .55, 'stroke-width': 93, 'stroke-linecap': 'round' }));
           ctx.earn(1); sel = []; paint(); show(); toast(pick(CHEERS)); if (found === np) ctx.win('All the wholes!');
-        } else { ctx.miss(); busy = true; shakeEl(svg); toast(nb(a).includes(b) ? 'Those do not make a whole.' : 'They must be next to each other.', false); ctx.after(() => { sel = []; busy = false; paint(); }, 450); }
+        } else { ctx.miss(); busy = true; shakeEl(svg); toast(nb(a).includes(b) ? 'Those do not make a whole.' : 'They must touch each other.', false); ctx.after(() => { sel = []; busy = false; paint(); }, 450); }
       });
     });
     show();

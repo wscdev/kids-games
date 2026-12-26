@@ -123,20 +123,27 @@ register({
 
 // ---- Secret sorter
 const digitSum = n => String(n).split('').reduce((s, d) => s + +d, 0), isPrime = n => { if (n < 2) return false; for (let i = 2; i * i <= n; i++) if (n % i === 0) return false; return true; };
+// size rules are made fresh each time, so the same "smaller than 15" does not keep coming back
+const sBig = () => { const N = pick([15, 20, 25, 30, 35, 40, 45]); return ['numbers bigger than ' + N, n => n > N]; }, sSmall = () => { const N = pick([10, 15, 20, 25, 30, 40]); return ['numbers smaller than ' + N, n => n < N]; },
+  sBetween = w => () => { const a = pick([10, 20, 30]), b = a + w; return [`numbers between ${a} and ${b}`, n => n > a && n < b]; },
+  sOddBig = () => { const N = pick([10, 20, 30]); return ['odd numbers bigger than ' + N, n => n % 2 === 1 && n > N]; }, sEvenSmall = () => { const N = pick([20, 30, 40]); return ['even numbers smaller than ' + N, n => n % 2 === 0 && n < N]; },
+  sEvenBetween = () => { const a = pick([10, 20, 30]), b = a + 20; return [`even numbers between ${a} and ${b}`, n => n % 2 === 0 && n > a && n < b]; }, sEnds = () => { const d = pick([1, 2, 3, 4]); return [`numbers that end in ${d} or ${d + 5}`, n => n % 5 === d]; },
+  sDigits = () => { const s = pick([6, 7, 8, 9, 10]); return ['numbers whose digits add up to ' + s, n => digitSum(n) === s]; };
+const sortRes = a => a.map(e => typeof e === 'function' ? e() : e), sortFam = t => /times table/.test(t) ? t : t.replace(/\d+/g, '#');
 const SORT_OLDER = [
-  [['even numbers', n => n % 2 === 0], ['odd numbers', n => n % 2 === 1], ['numbers bigger than 20', n => n > 20], ['numbers smaller than 15', n => n < 15], ['numbers bigger than 35', n => n > 35]],
+  [['even numbers', n => n % 2 === 0], ['odd numbers', n => n % 2 === 1], sBig, sSmall, sBetween(20)],
   [['numbers in the 5 times table', n => n % 5 === 0], ['numbers in the 3 times table', n => n % 3 === 0], ['numbers in the 10 times table', n => n % 10 === 0], ['numbers that end in 5', n => n % 10 === 5], ['numbers with two digits', n => n >= 10]],
-  [['numbers in the 4 times table', n => n % 4 === 0], ['numbers in the 6 times table', n => n % 6 === 0], ['numbers in the 9 times table', n => n % 9 === 0], ['numbers whose digits add up to 7', n => digitSum(n) === 7], ['numbers with two digits the same', n => n > 10 && n % 11 === 0]],
-  [['numbers in the 8 times table', n => n % 8 === 0], ['even numbers in the 3 times table', n => n % 6 === 0], ['numbers between 20 and 30', n => n > 20 && n < 30], ['numbers whose digits add up to an even number', n => digitSum(n) % 2 === 0], ['numbers in the 7 times table', n => n % 7 === 0]],
-  [['odd numbers bigger than 20', n => n % 2 === 1 && n > 20], ['one more than a number in the 4 times table', n => n % 4 === 1], ['numbers whose first digit is bigger than the last', n => n >= 10 && Math.floor(n / 10) > n % 10], ['numbers in the 3 times table but not the 2 times table', n => n % 3 === 0 && n % 2 === 1], ['numbers that end in 2 or 7', n => n % 5 === 2]]
+  [['numbers in the 4 times table', n => n % 4 === 0], ['numbers in the 6 times table', n => n % 6 === 0], ['numbers in the 9 times table', n => n % 9 === 0], sDigits, ['numbers with two digits the same', n => n > 10 && n % 11 === 0]],
+  [['numbers in the 8 times table', n => n % 8 === 0], ['even numbers in the 3 times table', n => n % 6 === 0], sBetween(10), ['numbers whose digits add up to an even number', n => digitSum(n) % 2 === 0], ['numbers in the 7 times table', n => n % 7 === 0]],
+  [sOddBig, ['one more than a number in the 4 times table', n => n % 4 === 1], ['numbers whose first digit is bigger than the last', n => n >= 10 && Math.floor(n / 10) > n % 10], ['numbers in the 3 times table but not the 2 times table', n => n % 3 === 0 && n % 2 === 1], sEnds]
 ];
 // ages 7 to 8: only ideas met by the end of second grade. No primes, no square numbers
 const SORT_YOUNGER = [
-  [['even numbers', n => n % 2 === 0], ['odd numbers', n => n % 2 === 1], ['numbers bigger than 20', n => n > 20], ['numbers smaller than 15', n => n < 15], ['numbers bigger than 35', n => n > 35]],
-  [['numbers that end in 5', n => n % 10 === 5], ['numbers that end in 0', n => n % 10 === 0], ['numbers with two digits', n => n >= 10], ['numbers in the 5 times table', n => n % 5 === 0], ['numbers between 10 and 30', n => n > 10 && n < 30]],
-  [['numbers in the 3 times table', n => n % 3 === 0], ['numbers in the 4 times table', n => n % 4 === 0], ['numbers with two digits the same', n => n > 10 && n % 11 === 0], ['numbers between 20 and 40', n => n > 20 && n < 40], ['numbers with just one digit', n => n < 10]],
-  [['numbers whose digits add up to 7', n => digitSum(n) === 7], ['numbers in the 6 times table', n => n % 6 === 0], ['odd numbers bigger than 20', n => n % 2 === 1 && n > 20], ['even numbers smaller than 30', n => n % 2 === 0 && n < 30], ['numbers whose first digit is bigger than the last', n => n >= 10 && Math.floor(n / 10) > n % 10]],
-  [['numbers in the 7 times table', n => n % 7 === 0], ['odd numbers in the 3 times table', n => n % 3 === 0 && n % 2 === 1], ['numbers whose digits add up to 10', n => digitSum(n) === 10], ['even numbers between 20 and 40', n => n % 2 === 0 && n > 20 && n < 40], ['numbers that end in 1 or 6', n => n % 5 === 1]]
+  [['even numbers', n => n % 2 === 0], ['odd numbers', n => n % 2 === 1], sBig, sSmall, sBetween(20)],
+  [['numbers that end in 5', n => n % 10 === 5], ['numbers that end in 0', n => n % 10 === 0], ['numbers with two digits', n => n >= 10], ['numbers in the 5 times table', n => n % 5 === 0], sBetween(20)],
+  [['numbers in the 3 times table', n => n % 3 === 0], ['numbers in the 4 times table', n => n % 4 === 0], ['numbers with two digits the same', n => n > 10 && n % 11 === 0], sBetween(10), ['numbers with just one digit', n => n < 10]],
+  [sDigits, ['numbers in the 6 times table', n => n % 6 === 0], sOddBig, sEvenSmall, ['numbers whose first digit is bigger than the last', n => n >= 10 && Math.floor(n / 10) > n % 10]],
+  [['numbers in the 7 times table', n => n % 7 === 0], ['odd numbers in the 3 times table', n => n % 3 === 0 && n % 2 === 1], sDigits, sEvenBetween, sEnds]
 ];
 const isSquare = n => Number.isInteger(Math.sqrt(n));
 // the last level, for ages 8 and up who have worked through the rest: two new words, each with its own explanation
@@ -162,10 +169,14 @@ register({
   id: 'sorter', name: 'Secret sorter', icon: 'sorter', group: 'Patterns',
   levels: (b, pl) => (b === 2 ? ['Simple rules', 'Times tables', 'Trickier rules', 'Hard rules', 'Two things at once'] : ['Simple rules', 'Endings and sizes', 'Times tables', 'Trickier rules', 'Two things at once']).concat(sortSpecial(b, pl) ? ['Prime and square numbers'] : []),
   start(ctx) {
-    const RULES = SORT_RULES(ctx.band, ctx.nl > 5);
+    const RULES = SORT_RULES(ctx.band, ctx.nl > 5), usedFam = new Set();   // a board never asks for the same kind of rule twice
     pRounds(ctx, 3, (page, lv, done) => {
-      const pool = RULES[lv].concat(RULES[Math.max(0, lv - 1)]), rule = pick(RULES[lv]), others = sample(pool.filter(r => r !== rule), 3); let yes, no;
-      for (let t = 0; t < 400; t++) { const nums = sample([...Array(60).keys()].map(i => i + 1), 30); yes = nums.filter(rule[1]).slice(0, 5); no = nums.filter(n => !rule[1](n)).slice(0, 5); if (yes.length === 5 && no.length === 5 && others.every(o => yes.some(n => !o[1](n)) || no.some(n => o[1](n)))) break; }
+      let rule; for (let t = 0; t < 40; t++) { rule = pick(sortRes(RULES[lv])); if (!usedFam.has(sortFam(rule[0]))) break; } usedFam.add(sortFam(rule[0]));
+      const seenT = new Set([rule[0]]), pool = sortRes(RULES[lv]).concat(sortRes(RULES[Math.max(0, lv - 1)])).filter(r => !seenT.has(r[0]) && seenT.add(r[0])), all60 = [...Array(60).keys()].map(i => i + 1); let others, yes, no, clear = false;
+      // the ten numbers shown must rule out every wrong answer; if a set of wrong answers cannot be told apart, draw another set
+      const need = Math.min(5, all60.filter(rule[1]).length);
+      for (let o = 0; o < 30 && !clear; o++) { others = sample(pool, 3); for (let t = 0; t < 300 && !clear; t++) { const nums = sample(all60, 30); yes = nums.filter(rule[1]).slice(0, 5); no = nums.filter(n => !rule[1](n)).slice(0, 5); clear = yes.length === need && no.length === 5 && others.every(q => yes.some(n => !q[1](n)) || no.some(n => q[1](n))); } }
+      window.__sortClear = clear;
       const bins = el('div', { class: 'row', style: 'justify-content:center;align-items:stretch;gap:20px' }), mk = (title, col) => { const list = el('div', { class: 'words', style: 'justify-content:center;align-items:flex-start;align-content:flex-start;min-height:90px' }); bins.append(el('div', { class: 'card', style: `flex:1;max-width:340px;margin:0;border-color:${col}` }, el('h3', {}, title), list)); return list; }, Y = mk('✓ Fits the rule', '#37b24d'), Nn = mk('✗ Does not fit', '#f03e3e');
       const put = n => (rule[1](n) ? Y : Nn).append(el('span', { style: rule[1](n) ? '' : 'background:#ffe3e3;color:#c92a2a' }, String(n))); yes.forEach(put); no.forEach(put); window.__ans = rule[0];
       const all = yes.concat(no).sort((x, y) => x - y), opts = shuffle([rule].concat(others)), kinds = [...new Set(opts.map(o => o[2]).filter(Boolean))];
@@ -173,13 +184,13 @@ register({
       // any special word among the choices can be looked up before answering, worked through with this puzzle's own numbers
       if (kinds.length) page.append(el('div', { class: 'row', style: 'justify-content:center;margin:10px 0 0' }, kinds.map(k => el('button', { class: 'pill b', 'data-explain': k, style: 'padding:6px 14px', onclick: () => sortExplain(k, all) }, k === 'prime' ? '❓ What is a prime number?' : '❓ What is a square number?'))));
       page.append(el('h3', { style: 'margin:10px 0 6px' }, 'What is the rule? It keeps the…'));
-      pChoices(page, opts.map(r => r[0]), o => o === rule[0], ok => {
+      const chRow = pChoices(page, opts.map(r => r[0]), o => o === rule[0], ok => {
         if (!ok || !rule[2]) return done(ok);
         // a right answer on a special rule ends with the reason, number by number, and waits for the child
         page.append(el('div', { class: 'card good', style: 'max-width:640px;margin-top:12px' }, el('h3', {}, 'Yes: ' + rule[0] + '.'), yes.slice().sort((x, y) => x - y).map(n => { const w = waysToMake(n), sq = w.find(x => x[0] === x[1]); return el('p', { class: 'big', style: 'margin:3px 0' }, rule[2] === 'square' ? `${n} = ${sq ? sq[0] + ' × ' + sq[0] : '?'}` : w.length === 1 && n > 1 ? `${n} = 1 × ${n} only` : `${n} = ` + (w.slice(1).map(x => x[0] + ' × ' + x[1]).join(' = ') || '1 × 1')); }),
           el('div', { class: 'row', style: 'justify-content:center;margin-top:8px' }, el('button', { class: 'pill g', id: 'sortNext', onclick: () => done(true) }, 'Next ▶'))));
         page.parentNode.scrollTop = page.parentNode.scrollHeight;
-      });
+      }); chRow.classList.add('g2');
     });
   }
 });

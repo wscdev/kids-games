@@ -265,13 +265,23 @@ register({
   start(ctx) {
     algRounds(ctx, 5, (page, lv, done) => {
       const t = lv === 0 ? pick(['+', '−']) : lv === 1 ? '×' : lv === 2 ? '×+' : pick(['+', '−', '×', '×+']), k = t === '+' || t === '−' ? RI(2, 12) : RI(2, 6), c = RI(1, 6), f = n => t === '+' ? n + k : t === '−' ? n - k : t === '×' ? n * k : n * k + c;
-      const ins = sample([...Array(9).keys()].map(i => i + (t === '−' ? k + 1 : 1)), 4).sort((a, b) => a - b), svg = sv('svg', { viewBox: '0 0 800 330', style: 'width:100%;max-height:38vh' });
+      const ins = sample([...Array(9).keys()].map(i => i + (t === '−' ? k + 1 : 1)), 4).sort((a, b) => a - b), svg = sv('svg', { viewBox: lv === 4 ? '0 0 800 330' : '0 0 800 520', style: `width:100%;max-height:${lv === 4 ? 38 : 56}vh` });
       machScene(ins.slice(0, 3).map(n => [n, f(n)]))(svg); page.append(el('h2', { class: 'bigq' }, lv === 4 ? 'What is the rule?' : 'Find the rule. Then use it.'), svg);
       if (lv === 4) {
         const opts = shuffle([[t, k, c]].concat(sample([['+', k + 1, 0], ['+', k, 0], ['−', k, 0], ['×', k, 0], ['×', k + 1, 0], ['×+', k, c + 1], ['×+', k, c]].filter(o => !(o[0] === t && o[1] === k && (t !== '×+' || o[2] === c))), 3))), txt = o => o[0] === '+' ? 'add ' + o[1] : o[0] === '−' ? 'take away ' + o[1] : o[0] === '×' ? 'times ' + o[1] : `times ${o[1]}, then add ${o[2]}`;
         const row = el('div', { class: 'choices' }); window.__ans = txt([t, k, c]); opts.forEach(o => { const b = el('button', { class: 'choice t' }, txt(o)); b.onclick = () => { const ok = o[0] === t && o[1] === k && (t !== '×+' || o[2] === c); b.classList.add(ok ? 'good' : 'bad'); if (!ok) b.disabled = true; done(ok); }; row.append(b); }); return page.append(row);
       }
-      lv === 3 ? numAsk(page, `What went in to give ${f(ins[3])}?`, ins[3], done) : numAsk(page, `${ins[3]} goes in. What comes out?`, f(ins[3]), done);
+      // the question is a fourth row laid out exactly like the examples, with the unknown box as the place to answer
+      const back = lv === 3, ans = back ? ins[3] : f(ins[3]), y = 450, bx = back ? 170 : 640; let fin = false; window.__ans = ans;
+      SC.txt(svg, 400, 372, back ? 'What went in?' : 'What comes out?', 40, '#5f3dc4');
+      if (back) SC.box(svg, 640, y, String(f(ins[3])), '#ffec99'); else SC.box(svg, 170, y, String(ins[3]), '#fff');
+      SC.txt(svg, 270, y + 16, '→'); svg.append(sv('rect', { x: 320, y: y - 40, width: 170, height: 80, rx: 16, fill: '#e5dbff', stroke: '#343a40', 'stroke-width': 4 })); SC.txt(svg, 405, y + 14, '?', 40, '#5f3dc4'); SC.txt(svg, 540, y + 16, '→');
+      const rc = sv('rect', { x: bx - 46, y: y - 46, width: 92, height: 92, rx: 16, fill: '#f3f0ff', stroke: '#7048e8', 'stroke-width': 5, 'stroke-dasharray': '10 8' }), tx = sv('text', { x: bx, y: y + 17, 'text-anchor': 'middle', 'font-size': 50, 'font-weight': 800, fill: '#7048e8', text: '?' }), g = sv('g', { id: 'ansBox' }, rc, tx); svg.append(g);
+      const look = (fill, stroke, col, dash) => { rc.setAttribute('fill', fill); rc.setAttribute('stroke', stroke); tx.setAttribute('fill', col); dash ? rc.setAttribute('stroke-dasharray', '10 8') : rc.removeAttribute('stroke-dasharray'); };
+      tap(g, async () => { if (fin) return; const v = await askInput('num', '', 3); if (v == null || v === '') return; tx.textContent = v; tx.setAttribute('font-size', String(v).length > 2 ? 36 : 50);
+        if (+v === ans) { fin = true; look('#d3f9d8', '#37b24d', '#2b8a3e', false); } else { look('#ffe3e3', '#f03e3e', '#c92a2a', true); shakeEl(svg); toast('Not that one. Try again!', false); setTimeout(() => { if (!fin) { tx.textContent = '?'; tx.setAttribute('font-size', 50); look('#f3f0ff', '#7048e8', '#7048e8', true); } }, 1100); }
+        done(+v === ans); });
+      page.append(el('p', { class: 'sub', style: 'text-align:center' }, 'Tap the ? box to answer.'));
     });
   }
 });

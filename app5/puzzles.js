@@ -4,16 +4,29 @@ function pframe(ctx, w, h) {
   const wrap = el('div', { style: 'width:100%;height:100%;display:flex;flex-direction:column;align-items:center;gap:6px' }), svg = sv('svg', { class: 'board', viewBox: `0 0 ${w} ${h}`, style: 'flex:1;min-height:0' }), bar = el('div', { class: 'row', style: 'justify-content:center;flex:0 0 auto;padding:0 0 6px' });
   wrap.append(svg, bar); ctx.stage.append(wrap); return { svg, bar, wrap };
 }
-// a blank the child fills by writing a number. Checked at once: right answers lock in, wrong ones never cost
+// A blank the child fills by writing a number. Nothing is judged as they type: they can change any box, and press Check when ready.
+// Check locks in the right ones and marks the wrong ones red, with the reason (o.why(v) gives it; b.val is what is typed so far).
 function blankNum(ctx, g, x, y, o) {
+  if (ctx._bgen !== App.gen) { ctx._bgen = App.gen; ctx._blanks = []; ctx.setCheck(() => blankCheck(ctx)); }
   const r = o.r || 34, shape = o.rect ? sv('rect', { x: x - o.rect[0] / 2, y: y - o.rect[1] / 2, width: o.rect[0], height: o.rect[1], rx: 12, fill: '#f3f0ff', stroke: '#7048e8', 'stroke-width': 4, 'stroke-dasharray': '9 7' }) : sv('circle', { cx: x, cy: y, r, fill: '#f3f0ff', stroke: '#7048e8', 'stroke-width': 4, 'stroke-dasharray': '9 7' });
-  const t = sv('text', { x, y: y + (o.fs || 30) * 0.36, 'text-anchor': 'middle', 'font-size': o.fs || 30, 'font-weight': 800, fill: o.col || '#7048e8', 'font-style': o.label && /[a-z]/.test(o.label) ? 'italic' : 'normal', 'font-family': o.label && /[a-z]/.test(o.label) ? 'Georgia,serif' : 'inherit', text: o.label || '?' }), node = sv('g', { class: 'blank', 'data-ans': o.ans }, shape, t); g.append(node);
-  const b = { done: false, node, fill() { b.done = true; t.textContent = o.ans; t.setAttribute('fill', '#2b8a3e'); t.setAttribute('font-style', 'normal'); t.setAttribute('font-family', 'inherit'); shape.setAttribute('fill', '#d3f9d8'); shape.setAttribute('stroke', '#37b24d'); shape.removeAttribute('stroke-dasharray'); } };
+  const lab = o.label && /[a-z]/.test(o.label), t = sv('text', { x, y: y + (o.fs || 30) * 0.36, 'text-anchor': 'middle', 'font-size': o.fs || 30, 'font-weight': 800, fill: o.col || '#7048e8', 'font-style': lab ? 'italic' : 'normal', 'font-family': lab ? 'Georgia,serif' : 'inherit', text: o.label || '?' }), node = sv('g', { class: 'blank', 'data-ans': o.ans }, shape, t); g.append(node);
+  const plain = () => { t.setAttribute('font-style', 'normal'); t.setAttribute('font-family', 'inherit'); };
+  const b = { done: false, val: null, ans: o.ans, o, node,
+    fill() { b.done = true; b.val = o.ans; t.textContent = o.ans; t.setAttribute('fill', '#2b8a3e'); plain(); shape.setAttribute('fill', '#d3f9d8'); shape.setAttribute('stroke', '#37b24d'); shape.removeAttribute('stroke-dasharray'); },
+    wrong() { shape.setAttribute('fill', '#ffc9c9'); shape.setAttribute('stroke', '#f03e3e'); t.setAttribute('fill', '#c92a2a'); } };
   tap(node, async () => {
     if (b.done || (o.locked && o.locked())) return; const v = await askInput('num', '', o.max || 3); if (v == null || v === '') return;
-    if (+v === o.ans) { b.fill(); o.ok && o.ok(); } else { ctx.miss(o.key); shakeEl(node); toast((typeof o.no === 'function' ? o.no() : o.no) || 'Not that one. Try again!', false); }
+    b.val = +v; t.textContent = v; plain(); t.setAttribute('fill', '#1864ab'); shape.setAttribute('fill', '#e7f5ff'); shape.setAttribute('stroke', '#7048e8');
   });
-  return b;
+  ctx._blanks.push(b); return b;
+}
+function blankCheck(ctx) {
+  const typed = ctx._blanks.filter(b => !b.done && b.val != null); if (!typed.length) return toast('Tap a box and type a number first.', false);
+  const right = typed.filter(b => b.val === b.ans), wrong = typed.filter(b => b.val !== b.ans), w = wrong[0];
+  right.forEach(b => { b.fill(); b.o.ok && b.o.ok(); });
+  const msg = w && ((w.o.why && w.o.why(w.val)) || (typeof w.o.no === 'function' ? w.o.no() : w.o.no) || `${w.val} is not right there.`);
+  if (wrong.length) { wrong.forEach(b => b.wrong()); ctx.miss(w.o.key); shakeEl(w.node); return toast(msg + (wrong.length > 1 ? ' (More are marked in red.)' : ''), false); }
+  if (ctx._blanks.some(b => !b.done)) toast('Right so far. Keep going!');
 }
 const cellText = (x, y, v, fs = 34, fill = '#343a40') => sv('text', { x, y: y + fs * 0.36, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': 800, fill, text: v });
 
@@ -77,7 +90,7 @@ register({
     if (!B) return ctx.restart();
     const R = 150, Ap = R * Math.cos(Math.PI / 6), xs = B.H.map(h => h.p[0] * Ap), ys = B.H.map(h => h.p[1] * Ap), x0 = Math.min(...xs) - R - 30, y0 = Math.min(...ys) - R - 30, W = Math.max(...xs) - Math.min(...xs) + 2 * R + 60, Hh = Math.max(...ys) - Math.min(...ys) + 2 * R + 60;
     const svg = board(ctx, W, Hh), gL = sv('g'), gS = sv('g'), blanks = B.sides.filter(s => s.blank).length, total = B.H.length + blanks; let got = 0; ctx.goal(total); svg.append(gL, gS);
-    const tick = () => { got++; ctx.earn(1); show(); if (got === total) { why(); ctx.status('Solved! Read each line as a sum, from left to right.'); ctx.win(); } }, show = () => ctx.status(`${got} of ${total} found.  ` + (blanks ? 'Find each middle number. A line with signs reads as a sum, from left to right.' : 'What number in the middle links every pair of opposite sides?'));
+    const tick = () => { got++; ctx.earn(1); show(); if (got === total) { why(); ctx.status('Solved! Read each line as a sum, from left to right.'); ctx.win(); } }, show = () => ctx.status(`${got} of ${total} found.  ` + (blanks ? 'Find each middle number. A line with signs reads as a sum, from left to right. Press Check when you are ready.' : 'What number in the middle links every pair of opposite sides? Type it, then press Check.'));
     // a spoke written out as a sum: the sign sits between the left side and the middle, the equals between the middle and the right side.
     // Spokes with a blank show it from the start; when the board is solved every spoke shows it, which is the reason for each link
     const told = new Set(), sentence = (h, p) => {
@@ -93,11 +106,11 @@ register({
       for (let i = 0; i < 6; i++) {
         const s = h.side[i], sx = cx + Ap * Math.cos(i * Math.PI / 3), sy = cy + Ap * Math.sin(i * Math.PI / 3), p = i % 3, other = h.side[(i + 3) % 6];
         gL.append(sv('line', { x1: cx, y1: cy, x2: sx, y2: sy, stroke: PAL[(p * 4 + 4) % PAL.length], 'stroke-width': 7, 'stroke-linecap': 'round', 'stroke-opacity': .55 }));
-        if (s.blank && !other.blank) { sentence(h, p); if (!s.hint) s.hint = () => { const l = h.side[HL(p)], r = h.side[HR(p)]; return h.found ? `Not quite. ${l === s ? '?' : l.v} ${h.op[p]} ${h.c} = ${r === s ? '?' : r.v}` : 'Find the middle number first. Then read the line as a sum.'; }; }
+        if (s.blank && !other.blank) { sentence(h, p); if (!s.hint) s.hint = v => { const l = h.side[HL(p)], r = h.side[HR(p)]; return h.found ? `${l === s ? v : l.v} ${h.op[p]} ${h.c} is not ${r === s ? v : r.v}.` : 'Find the middle number first. Then read the line as a sum.'; }; }
         if (drawn.has(s)) continue; drawn.add(s);
-        if (s.blank) blankNum(ctx, gS, sx, sy, { ans: s.v, r: 32, ok: tick, no: () => s.hint && s.hint() }); else gS.append(sv('circle', { cx: sx, cy: sy, r: 32, fill: '#e6fcf5', stroke: '#0ca678', 'stroke-width': 4 }), cellText(sx, sy, s.v, s.v > 99 ? 24 : 30));
+        if (s.blank) blankNum(ctx, gS, sx, sy, { ans: s.v, r: 32, ok: tick, why: v => s.hint ? s.hint(v) : null }); else gS.append(sv('circle', { cx: sx, cy: sy, r: 32, fill: '#e6fcf5', stroke: '#0ca678', 'stroke-width': 4 }), cellText(sx, sy, s.v, s.v > 99 ? 24 : 30));
       }
-      blankNum(ctx, gS, cx, cy, { ans: h.c, r: 42, fs: 38, max: 2, ok: () => { h.found = true; tick(); }, no: 'That does not link every pair. Try again!' });
+      blankNum(ctx, gS, cx, cy, { ans: h.c, r: 42, fs: 38, max: 2, ok: () => { h.found = true; tick(); }, why: v => { for (let p = 0; p < 3; p++) { const l = h.side[HL(p)], r = h.side[HR(p)]; if (!l.blank && !r.blank && HEXOP[h.op[p]](l.v, v) !== r.v && !['+', '−', '×', '÷'].some(t => HEXOP[t](l.v, v) === r.v)) return `${v} does not link ${l.v} and ${r.v}.`; } return `${v} does not link every pair.`; } });
     });
     show();
   }
@@ -135,12 +148,15 @@ register({
       if (perms.filter(fits).length === 1) break; g = null;
     }
     if (!g) return ctx.restart();
-    const S = 150, P = 30, W = 3 * S + 2 * P + 170, svg = board(ctx, W, W), LET = ['x', 'y', 'z', 'w', 'v'], COL = ['#d26f00', '#00838f', '#6a1b9a', '#c62828', '#1565c0']; let got = 0; ctx.goal(blanks.length); window.__dbg = { g, blanks };
-    const show = () => ctx.status(`${got} of ${blanks.length} found.  Every number from 1 to 9 is used once. The totals are for each row and each column.`);
+    const S = 150, P = 30, W = 3 * S + 2 * P + 170, svg = board(ctx, W, W), LET = ['x', 'y', 'z', 'w', 'v'], COL = ['#d26f00', '#00838f', '#6a1b9a', '#c62828', '#1565c0']; let got = 0; const BL = {}; ctx.goal(blanks.length); window.__dbg = { g, blanks };
+    const show = () => ctx.status(`${got} of ${blanks.length} found.  Every number from 1 to 9 is used once. The totals are for each row and each column. Press Check when you are ready.`);
     for (let i = 0; i < 9; i++) {
       const x = P + (i % 3) * S + S / 2, y = P + Math.floor(i / 3) * S + S / 2, b = blanks.indexOf(i);
       svg.append(sv('rect', { x: x - S / 2 + 4, y: y - S / 2 + 4, width: S - 8, height: S - 8, rx: 16, fill: '#fff', stroke: '#343a40', 'stroke-width': 4 }));
-      if (b < 0) svg.append(cellText(x, y, g[i], 64)); else blankNum(ctx, svg, x, y, { ans: g[i], rect: [S - 30, S - 30], fs: 64, label: LET[b], col: COL[b], max: 1, ok: () => { got++; ctx.earn(1); show(); if (got === blanks.length) ctx.win(); } });
+      if (b < 0) svg.append(cellText(x, y, g[i], 64)); else BL[i] = blankNum(ctx, svg, x, y, { ans: g[i], rect: [S - 30, S - 30], fs: 64, label: LET[b], col: COL[b], max: 1, ok: () => { got++; ctx.earn(1); show(); if (got === blanks.length) ctx.win(); },
+        why: v => { const cur = j => BL[j] ? BL[j].val : g[j], r = Math.floor(i / 3), c = i % 3, row = [0, 1, 2].map(k => cur(r * 3 + k)), col = [0, 1, 2].map(k => cur(k * 3 + c)), sum = a => a.reduce((p, x) => p + x, 0), rs = g[r * 3] + g[r * 3 + 1] + g[r * 3 + 2], cs = g[c] + g[c + 3] + g[c + 6];
+          if ([...Array(9).keys()].some(j => j !== i && cur(j) === v)) return `${v} is already in the square. Every number is used once.`;
+          if (row.every(x => x != null) && sum(row) !== rs) return `Row ${r + 1} adds up to ${sum(row)}, not ${rs}.`; if (col.every(x => x != null) && sum(col) !== cs) return `Column ${c + 1} adds up to ${sum(col)}, not ${cs}.`; return `${v} is not right there. Look at its row and its column.`; } });
     }
     for (let k = 0; k < 3; k++) {
       const rs = g[k * 3] + g[k * 3 + 1] + g[k * 3 + 2], cs = g[k] + g[k + 3] + g[k + 6], rx = P + 3 * S + 85, ry = P + k * S + S / 2, cx = P + k * S + S / 2, cy = P + 3 * S + 85;
@@ -189,12 +205,16 @@ register({
     const all = []; val.forEach((row, r) => row.forEach((_, i) => all.push([r, i]))); let shown = null;
     for (let t = 0; t < 400 && !shown; t++) { const s = sample(all, R + extra); const nb = s.filter(q => q[0] === 0).length; if (t < 300 && lv < 4 && (lv % 2 === 0 ? nb < R - 1 : nb > R - 2)) continue; if (rankOf(s.map(q => coef[q[0]][q[1]])) === R) shown = s; }
     if (!shown) return ctx.restart();
-    const BW = 150, BH = 90, W = R * BW + 60, Hh = R * BH + 60, svg = board(ctx, W, Hh), total = all.length - shown.length; let got = 0; ctx.goal(total); window.__dbg = { val, shown };
-    const show = () => ctx.status(`${got} of ${total} filled.  Each brick is the sum of the two bricks under it.`);
+    const BW = 150, BH = 90, W = R * BW + 60, Hh = R * BH + 60, svg = board(ctx, W, Hh), total = all.length - shown.length; let got = 0; const BL = {}; ctx.goal(total); window.__dbg = { val, shown };
+    const show = () => ctx.status(`${got} of ${total} filled.  Each brick is the sum of the two bricks under it. Press Check when you are ready.`);
     val.forEach((row, r) => row.forEach((v, i) => {
       const x = 30 + (i + 0.5 + r / 2) * BW, y = Hh - 30 - (r + 0.5) * BH, isShown = shown.some(q => q[0] === r && q[1] === i);
       svg.append(sv('rect', { x: x - BW / 2 + 4, y: y - BH / 2 + 4, width: BW - 8, height: BH - 8, rx: 12, fill: isShown ? PAL[(r * 3 + 1) % PAL.length] : '#fff', 'fill-opacity': isShown ? .35 : 1, stroke: '#343a40', 'stroke-width': 4 }));
-      if (isShown) svg.append(cellText(x, y, v, 40)); else blankNum(ctx, svg, x, y, { ans: v, rect: [BW - 36, BH - 28], fs: 38, ok: () => { got++; ctx.earn(1); show(); if (got === total) ctx.win(); } });
+      if (isShown) svg.append(cellText(x, y, v, 40)); else BL[r + ',' + i] = blankNum(ctx, svg, x, y, { ans: v, rect: [BW - 36, BH - 28], fs: 38, ok: () => { got++; ctx.earn(1); show(); if (got === total) ctx.win(); },
+        why: t => { const cur = (a, b) => a < 0 || a >= R || b < 0 || b >= val[a].length ? null : BL[a + ',' + b] ? BL[a + ',' + b].val : val[a][b], lo = [cur(r - 1, i), cur(r - 1, i + 1)];
+          if (r > 0 && lo[0] != null && lo[1] != null && lo[0] + lo[1] !== t) return `${lo[0]} + ${lo[1]} is not ${t}.`;
+          for (const [pi, si] of [[i - 1, i - 1], [i, i + 1]]) { const p = cur(r + 1, pi), s = cur(r, si); if (p != null && s != null && s + t !== p) return si < i ? `${s} + ${t} is not ${p}.` : `${t} + ${s} is not ${p}.`; }
+          return `${t} is not right there. The bricks above and below must still add up.`; } });
     }));
     show();
   }

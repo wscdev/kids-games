@@ -11,7 +11,7 @@ function blankNum(ctx, g, x, y, o) {
   const b = { done: false, node, fill() { b.done = true; t.textContent = o.ans; t.setAttribute('fill', '#2b8a3e'); t.setAttribute('font-style', 'normal'); t.setAttribute('font-family', 'inherit'); shape.setAttribute('fill', '#d3f9d8'); shape.setAttribute('stroke', '#37b24d'); shape.removeAttribute('stroke-dasharray'); } };
   tap(node, async () => {
     if (b.done || (o.locked && o.locked())) return; const v = await askInput('num', '', o.max || 3); if (v == null || v === '') return;
-    if (+v === o.ans) { b.fill(); o.ok && o.ok(); } else { ctx.miss(o.key); shakeEl(node); toast(o.no || 'Not that one. Try again!', false); }
+    if (+v === o.ans) { b.fill(); o.ok && o.ok(); } else { ctx.miss(o.key); shakeEl(node); toast((typeof o.no === 'function' ? o.no() : o.no) || 'Not that one. Try again!', false); }
   });
   return b;
 }
@@ -75,7 +75,7 @@ register({
     if (!B) return ctx.restart();
     const R = 150, Ap = R * Math.cos(Math.PI / 6), xs = B.H.map(h => h.p[0] * Ap), ys = B.H.map(h => h.p[1] * Ap), x0 = Math.min(...xs) - R - 30, y0 = Math.min(...ys) - R - 30, W = Math.max(...xs) - Math.min(...xs) + 2 * R + 60, Hh = Math.max(...ys) - Math.min(...ys) + 2 * R + 60;
     const svg = board(ctx, W, Hh), gL = sv('g'), gS = sv('g'), blanks = B.sides.filter(s => s.blank).length, total = B.H.length + blanks; let got = 0; ctx.goal(total); svg.append(gL, gS);
-    const tick = () => { got++; ctx.earn(1); show(); if (got === total) { why(); ctx.status('Solved! Each arrow shows how the middle number takes you from one side to the side opposite.'); ctx.win(); } }, show = () => ctx.status(`${got} of ${total} found.  ` + (blanks ? 'Find each middle number. A sign on a spoke says how to get the blank from the number opposite.' : 'What number in the middle links every pair of opposite sides?'));
+    const tick = () => { got++; ctx.earn(1); show(); if (got === total) { why(); ctx.status('Solved! Each arrow shows how the middle number takes you from one side to the side opposite.'); ctx.win(); } }, show = () => ctx.status(`${got} of ${total} found.  ` + (blanks ? 'Find each middle number. For a blank, start from the number opposite and use the sign with the middle number.' : 'What number in the middle links every pair of opposite sides?'));
     // once solved, every spoke says why: an arrow from one side to the side opposite, labelled with the sign and the middle number
     const gW = sv('g'), gA = sv('g'); svg.append(gW);
     const why = () => {
@@ -94,11 +94,11 @@ register({
       for (let i = 0; i < 6; i++) {
         const s = h.side[i], sx = cx + Ap * Math.cos(i * Math.PI / 3), sy = cy + Ap * Math.sin(i * Math.PI / 3), p = i % 3, other = h.side[(i + 3) % 6];
         gL.append(sv('line', { x1: cx, y1: cy, x2: sx, y2: sy, stroke: PAL[(p * 4 + 4) % PAL.length], 'stroke-width': 7, 'stroke-linecap': 'round', 'stroke-opacity': .55 }));
-        if (s.blank && !other.blank) { const mx = cx + Ap * 0.52 * Math.cos(i * Math.PI / 3), my = cy + Ap * 0.52 * Math.sin(i * Math.PI / 3); const bd = sv('g', { class: 'hsg' }, sv('circle', { cx: mx, cy: my, r: 17, fill: '#fff3bf', stroke: '#e67700', 'stroke-width': 3 }), cellText(mx, my, B.sign(h, p, i >= 3), 24, '#e67700')); gS.append(bd); }
+        if (s.blank && !other.blank) { const mx = cx + Ap * 0.52 * Math.cos(i * Math.PI / 3), my = cy + Ap * 0.52 * Math.sin(i * Math.PI / 3); const sg = B.sign(h, p, i >= 3), tx = cellText(mx, my, sg + '?', 21, '#e67700'), bd = sv('g', { class: 'hsg' }, sv('rect', { x: mx - 25, y: my - 16, width: 50, height: 32, rx: 16, fill: '#fff3bf', stroke: '#e67700', 'stroke-width': 3 }), tx); gS.append(bd); (h.badges = h.badges || []).push(() => tx.textContent = sg + h.c); if (!s.hint) s.hint = () => h.found ? `Not quite. ${other.v} ${sg} ${h.c} = ?` : 'Find the middle number first. Then the sign tells you the sum.'; }
         if (drawn.has(s)) continue; drawn.add(s);
-        if (s.blank) blankNum(ctx, gS, sx, sy, { ans: s.v, r: 32, ok: tick }); else gS.append(sv('circle', { cx: sx, cy: sy, r: 32, fill: '#e6fcf5', stroke: '#0ca678', 'stroke-width': 4 }), cellText(sx, sy, s.v, s.v > 99 ? 24 : 30));
+        if (s.blank) blankNum(ctx, gS, sx, sy, { ans: s.v, r: 32, ok: tick, no: () => s.hint && s.hint() }); else gS.append(sv('circle', { cx: sx, cy: sy, r: 32, fill: '#e6fcf5', stroke: '#0ca678', 'stroke-width': 4 }), cellText(sx, sy, s.v, s.v > 99 ? 24 : 30));
       }
-      blankNum(ctx, gS, cx, cy, { ans: h.c, r: 42, fs: 38, max: 2, ok: tick, no: 'That does not link every pair. Try again!' });
+      blankNum(ctx, gS, cx, cy, { ans: h.c, r: 42, fs: 38, max: 2, ok: () => { h.found = true; (h.badges || []).forEach(fn => fn()); tick(); }, no: 'That does not link every pair. Try again!' });
     });
     show();
   }

@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '5.1.7.0000';   // set by the build: big version . small version . code build . picture build
+const VERSION = '5.1.8.0000';   // set by the build: big version . small version . code build . picture build
 // is version a newer than version b? Compared part by part as numbers
 const verNewer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; };
 // ================= helpers
@@ -523,7 +523,10 @@ function splash(newer) {
   const close = () => { alive = false; cancelAnimationFrame(raf); removeEventListener('resize', begin); sp.classList.add('out'); setTimeout(() => sp.remove(), 400); };
   function fill(v) {
     txt.innerHTML = ''; txt.append(el('h1', {}, 'Puzzle Box'), el('div', { class: 'spVer' }, 'Version ' + VERSION));
-    if (v) txt.append(el('div', { class: 'spNew' }, el('i'), 'Version ' + v + ' is ready'), el('button', { class: 'spBtn', id: 'spUpdate', onclick: () => { txt.querySelectorAll('button').forEach(x => x.remove()); const bar = el('div', { class: 'bar2' }, el('i')); txt.append(el('div', { class: 'spVer' }, 'Updating…'), bar); setTimeout(() => bar.firstChild.style.width = '90%', 50); hardReload(); } }, 'Update now'),
+    if (v) txt.append(el('div', { class: 'spNew' }, el('i'), 'Version ' + v + ' is ready'), el('button', { class: 'spBtn', id: 'spUpdate', onclick: () => {
+      txt.querySelectorAll('button').forEach(x => x.remove()); const note = el('div', { class: 'spVer' }, 'Updating…'), bar = el('div', { class: 'bar2' }, el('i')); txt.append(note, bar); setTimeout(() => bar.firstChild.style.width = '90%', 50);
+      updateTo(v).then(ok => { if (ok) return location.reload(); note.textContent = 'The update could not finish. Check the internet and try again later.'; bar.remove(); txt.append(el('button', { class: 'spBtn', id: 'spStart', style: 'margin-top:18px', onclick: close }, 'Play ', el('i', { class: 'tri' }))); });
+    } }, 'Update now'),
       el('button', { class: 'spBtn alt', id: 'spStart', onclick: close }, 'Not now, just play ', el('i', { class: 'tri' })));
     else txt.append(el('button', { class: 'spBtn', id: 'spStart', style: 'margin-top:34px', onclick: close }, 'Start ', el('i', { class: 'tri' })));
   }
@@ -531,6 +534,17 @@ function splash(newer) {
   if (newer === undefined) newestVersion().then(v => { if (v && verNewer(v, VERSION) && document.body.contains(sp)) fill(v); });
 }
 // ================= updates
+// Fetch and store version v, then say whether it is in place. The new version's worker is asked for under its own address, so no
+// stale copy anywhere on the way can answer; it stores every file under that file's own content address; only then is the page reloaded.
+function updateTo(v) {
+  return new Promise(res => {
+    if (!navigator.serviceWorker || !window.caches || location.protocol === 'file:') return res(false);
+    navigator.serviceWorker.register('sw.js?v=' + v).catch(() => { }); const t0 = Date.now();
+    const again = () => { if (Date.now() - t0 > 90000) res(false); else setTimeout(tick, 600); };
+    const tick = () => caches.has('puzzlebox-' + v).then(has => !has ? again() : navigator.serviceWorker.getRegistration().then(reg => reg && reg.active && !reg.installing && !reg.waiting && reg.active.scriptURL.indexOf('v=' + v) >= 0 && reg.active.state === 'activated' ? res(true) : again())).catch(again);
+    tick();
+  });
+}
 function hardReload() {
   const go = () => location.reload();
   try {

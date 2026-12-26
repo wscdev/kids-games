@@ -69,7 +69,7 @@ window.addEventListener('load',function(){setTimeout(function(){if(!window.__boo
 <script src="app5/play.js"></script>
 <script>
 applyTheme(); warmImages(); showHome(); splash(); window.__booted=true;
-if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')) navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')) navigator.serviceWorker.register('sw.js?v='+VERSION).catch(()=>{});
 </script>
 </body>
 </html>

@@ -19,6 +19,8 @@ const cellText = (x, y, v, fs = 34, fill = '#343a40') => sv('text', { x, y: y + 
 
 // ================= Hexagons: a hidden number in the middle links each pair of opposite sides
 const HEXOP = { '+': (a, c) => a + c, '−': (a, c) => a - c, '×': (a, c) => a * c, '÷': (a, c) => a % c === 0 ? a / c : NaN }, HEXINV = { '+': '−', '−': '+', '×': '÷', '÷': '×' };
+// every spoke reads left to right as a sum: left side, sign, middle number, equals, right side
+const HL = p => p === 2 ? 2 : p + 3, HR = p => p === 2 ? 5 : p;
 function hexBoard(N, cls, blanksPer, div) {
   const A = 1, D = [0, 1, 2, 3, 4, 5].map(i => [Math.cos(i * Math.PI / 3) * 2 * A, Math.sin(i * Math.PI / 3) * 2 * A]), order = [0, 1, 5, 2, 4, 3], pos = [[0, 0]].concat(order.slice(0, N - 1).map(i => D[i]));
   const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.01;
@@ -29,7 +31,7 @@ function hexBoard(N, cls, blanksPer, div) {
     for (const h of H) {
       h.c = cls === 1 ? RI(2, 9) : cls === 2 ? RI(10, 15) : pick([RI(2, 9), RI(2, 9), RI(10, 12)]); const types = shuffle(['+', '−', '×'].concat(div ? ['÷'] : []));
       for (let p = 0; p < 3 && ok; p++) {
-        const a = h.side[p], b = h.side[p + 3], c = h.c; let done = false;
+        const a = h.side[HL(p)], b = h.side[HR(p)], c = h.c; let done = false;
         for (let k = 0; k < types.length && !done; k++) {
           const t = types[(p + k) % types.length];
           if (!a.v && !b.v) { const lo = t === '+' || t === '−' ? RI(1, 30) : RI(2, c > 9 ? 6 : 9); if (t === '+') { a.v = lo; b.v = lo + c; } else if (t === '−') { a.v = lo + c; b.v = lo; } else if (t === '×') { a.v = lo; b.v = lo * c; } else { a.v = lo * c; b.v = lo; } h.op[p] = t; done = true; }
@@ -43,7 +45,7 @@ function hexBoard(N, cls, blanksPer, div) {
     if (!ok) continue;
     // choose blanks: at most two per hexagon, a shared blank counts for both
     // without division, never blank the side that could only be found by dividing (the first number of a times spoke)
-    const noBlank = new Set(); if (!div) H.forEach(h => { for (let q = 0; q < 3; q++) if (h.op[q] === '×') noBlank.add(h.side[q]); });
+    const noBlank = new Set(); if (!div) H.forEach(h => { for (let q = 0; q < 3; q++) if (h.op[q] === '×') noBlank.add(h.side[HL(q)]); });
     const cnt = H.map(() => 0); let want = blanksPer * N, guard = 0;
     while (want > 0 && guard++ < 200) { const s = pick(sides); if (s.blank || noBlank.has(s)) continue; const hs = H.map((h, i) => h.side.includes(s) ? i : -1).filter(i => i >= 0); if (hs.some(i => cnt[i] >= Math.min(2, blanksPer || 0))) continue; s.blank = true; hs.forEach(i => cnt[i]++); want--; }
     // solve it the way a child must: only steps that follow for certain
@@ -56,12 +58,12 @@ function hexBoard(N, cls, blanksPer, div) {
           const cand = [];
           for (let c = 2; c <= 99; c++) {
             let fits = true, clue = 0;
-            for (let p = 0; p < 3 && fits; p++) { const a = known.get(h.side[p]), b = known.get(h.side[p + 3]); if (a && b) { clue++; fits = Math.abs(a - b) === c || a * c === b || b * c === a; } else if (a || b) { const r = HEXOP[sign(h, p, !!a)](a || b, c); fits = r >= 1 && Number.isInteger(r); clue += 0.5; } }
+            for (let p = 0; p < 3 && fits; p++) { const a = known.get(h.side[HL(p)]), b = known.get(h.side[HR(p)]); if (a && b) { clue++; fits = Math.abs(a - b) === c || a * c === b || b * c === a; } else if (a || b) { const r = HEXOP[sign(h, p, !!a)](a || b, c); fits = r >= 1 && Number.isInteger(r); clue += 0.5; } }
             if (fits && clue >= 1) cand.push(c);
           }
           if (cand.length === 1 && cand[0] === h.c) { cen[hi] = h.c; moved = true; }
         }
-        if (cen[hi]) for (let p = 0; p < 3; p++) { const sa = h.side[p], sb = h.side[p + 3], a = known.get(sa), b = known.get(sb); if (a && !b) { known.set(sb, HEXOP[sign(h, p, true)](a, h.c)); moved = true; } else if (b && !a) { known.set(sa, HEXOP[sign(h, p, false)](b, h.c)); moved = true; } }
+        if (cen[hi]) for (let p = 0; p < 3; p++) { const sa = h.side[HL(p)], sb = h.side[HR(p)], a = known.get(sa), b = known.get(sb); if (a && !b) { known.set(sb, HEXOP[sign(h, p, true)](a, h.c)); moved = true; } else if (b && !a) { known.set(sa, HEXOP[sign(h, p, false)](b, h.c)); moved = true; } }
       });
     }
     if (cen.every(Boolean) && sides.every(s => known.get(s) === s.v)) return { H, sides, sign };
@@ -75,18 +77,15 @@ register({
     if (!B) return ctx.restart();
     const R = 150, Ap = R * Math.cos(Math.PI / 6), xs = B.H.map(h => h.p[0] * Ap), ys = B.H.map(h => h.p[1] * Ap), x0 = Math.min(...xs) - R - 30, y0 = Math.min(...ys) - R - 30, W = Math.max(...xs) - Math.min(...xs) + 2 * R + 60, Hh = Math.max(...ys) - Math.min(...ys) + 2 * R + 60;
     const svg = board(ctx, W, Hh), gL = sv('g'), gS = sv('g'), blanks = B.sides.filter(s => s.blank).length, total = B.H.length + blanks; let got = 0; ctx.goal(total); svg.append(gL, gS);
-    const tick = () => { got++; ctx.earn(1); show(); if (got === total) { why(); ctx.status('Solved! Each arrow shows how the middle number takes you from one side to the side opposite.'); ctx.win(); } }, show = () => ctx.status(`${got} of ${total} found.  ` + (blanks ? 'Find each middle number. For a blank, start from the number opposite and use the sign with the middle number.' : 'What number in the middle links every pair of opposite sides?'));
-    // once solved, every spoke says why: an arrow from one side to the side opposite, labelled with the sign and the middle number
-    const gW = sv('g'), gA = sv('g'); svg.append(gW);
-    const why = () => {
-      gS.querySelectorAll('.hsg').forEach(n => n.remove());
-      B.H.forEach(h => { const cx = h.p[0] * Ap - x0, cy = h.p[1] * Ap - y0; for (let p = 0; p < 3; p++) {
-        const an = (p + 3) * Math.PI / 3, ux = Math.cos(an), uy = Math.sin(an), col = PAL[(p * 4 + 4) % PAL.length], tx = cx + ux * 105, ty = cy + uy * 105, lx = cx + ux * 62, ly = cy + uy * 62, t = h.op[p] + h.c, w = 16 + t.length * 12;
-        gW.append(sv('line', { x1: cx - ux * 97, y1: cy - uy * 97, x2: cx + ux * 86, y2: cy + uy * 86, stroke: col, 'stroke-width': 7, 'stroke-linecap': 'round' }), sv('rect', { x: lx - w / 2, y: ly - 15, width: w, height: 30, rx: 15, fill: '#fff', stroke: col, 'stroke-width': 3 }), cellText(lx, ly, t, 19, '#212529'));
-        gA.append(sv('polygon', { points: [[tx, ty], [tx - ux * 22 - uy * 13, ty - uy * 22 + ux * 13], [tx - ux * 22 + uy * 13, ty - uy * 22 - ux * 13]].map(q => q.join(',')).join(' '), fill: col, stroke: '#fff', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
-      } });
-      svg.append(gS, gA);
+    const tick = () => { got++; ctx.earn(1); show(); if (got === total) { why(); ctx.status('Solved! Read each line as a sum, from left to right.'); ctx.win(); } }, show = () => ctx.status(`${got} of ${total} found.  ` + (blanks ? 'Find each middle number. A line with signs reads as a sum, from left to right.' : 'What number in the middle links every pair of opposite sides?'));
+    // a spoke written out as a sum: the sign sits between the left side and the middle, the equals between the middle and the right side.
+    // Spokes with a blank show it from the start; when the board is solved every spoke shows it, which is the reason for each link
+    const told = new Set(), sentence = (h, p) => {
+      if (told.has(h.side[HL(p)]) && told.has(h.side[HR(p)]) && h['s' + p]) return; h['s' + p] = 1; told.add(h.side[HL(p)]); told.add(h.side[HR(p)]);
+      const cx = h.p[0] * Ap - x0, cy = h.p[1] * Ap - y0, col = '#e67700';
+      [[HL(p), h.op[p]], [HR(p), '=']].forEach(([i, t]) => { const mx = cx + Ap * 0.53 * Math.cos(i * Math.PI / 3), my = cy + Ap * 0.53 * Math.sin(i * Math.PI / 3); gS.append(sv('circle', { cx: mx, cy: my, r: 17, fill: '#fff3bf', stroke: col, 'stroke-width': 3 }), cellText(mx, my, t, 24, col)); });
     };
+    const why = () => B.H.forEach(h => { for (let p = 0; p < 3; p++) sentence(h, p); });
     const drawn = new Set(); window.__dbg = { B };
     B.H.forEach(h => {
       const cx = h.p[0] * Ap - x0, cy = h.p[1] * Ap - y0;
@@ -94,11 +93,11 @@ register({
       for (let i = 0; i < 6; i++) {
         const s = h.side[i], sx = cx + Ap * Math.cos(i * Math.PI / 3), sy = cy + Ap * Math.sin(i * Math.PI / 3), p = i % 3, other = h.side[(i + 3) % 6];
         gL.append(sv('line', { x1: cx, y1: cy, x2: sx, y2: sy, stroke: PAL[(p * 4 + 4) % PAL.length], 'stroke-width': 7, 'stroke-linecap': 'round', 'stroke-opacity': .55 }));
-        if (s.blank && !other.blank) { const mx = cx + Ap * 0.52 * Math.cos(i * Math.PI / 3), my = cy + Ap * 0.52 * Math.sin(i * Math.PI / 3); const sg = B.sign(h, p, i >= 3), tx = cellText(mx, my, sg + '?', 21, '#e67700'), bd = sv('g', { class: 'hsg' }, sv('rect', { x: mx - 25, y: my - 16, width: 50, height: 32, rx: 16, fill: '#fff3bf', stroke: '#e67700', 'stroke-width': 3 }), tx); gS.append(bd); (h.badges = h.badges || []).push(() => tx.textContent = sg + h.c); if (!s.hint) s.hint = () => h.found ? `Not quite. ${other.v} ${sg} ${h.c} = ?` : 'Find the middle number first. Then the sign tells you the sum.'; }
+        if (s.blank && !other.blank) { sentence(h, p); if (!s.hint) s.hint = () => { const l = h.side[HL(p)], r = h.side[HR(p)]; return h.found ? `Not quite. ${l === s ? '?' : l.v} ${h.op[p]} ${h.c} = ${r === s ? '?' : r.v}` : 'Find the middle number first. Then read the line as a sum.'; }; }
         if (drawn.has(s)) continue; drawn.add(s);
         if (s.blank) blankNum(ctx, gS, sx, sy, { ans: s.v, r: 32, ok: tick, no: () => s.hint && s.hint() }); else gS.append(sv('circle', { cx: sx, cy: sy, r: 32, fill: '#e6fcf5', stroke: '#0ca678', 'stroke-width': 4 }), cellText(sx, sy, s.v, s.v > 99 ? 24 : 30));
       }
-      blankNum(ctx, gS, cx, cy, { ans: h.c, r: 42, fs: 38, max: 2, ok: () => { h.found = true; (h.badges || []).forEach(fn => fn()); tick(); }, no: 'That does not link every pair. Try again!' });
+      blankNum(ctx, gS, cx, cy, { ans: h.c, r: 42, fs: 38, max: 2, ok: () => { h.found = true; tick(); }, no: 'That does not link every pair. Try again!' });
     });
     show();
   }

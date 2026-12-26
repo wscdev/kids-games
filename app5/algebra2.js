@@ -233,7 +233,7 @@ register({
 // ================= three algebra games
 function algRounds(ctx, N, make) {
   const page = el('div', { class: 'page kid' }); ctx.stage.append(page); ctx.goal(N); let i = 0;
-  (function next() { page.innerHTML = ''; if (i === N) return ctx.win(); ctx.status(`Puzzle ${i + 1} of ${N}`); let tries = 0, fin = false; const P = ctx.pickLevel(); make(page, P.l, ok => { if (fin) return; if (ok) { fin = true; if (!tries) ctx.earn(1, { l: P.l }); else ctx.got++; i++; toast(pick(CHEERS)); ctx.after(next, 900); } else { tries++; ctx.miss(); } }); })();
+  (function next() { page.innerHTML = ''; if (i === N) return ctx.win(); ctx.status(`Puzzle ${i + 1} of ${N}`); let tries = 0, fin = false; const P = ctx.pickLevel(); freshRound(ctx, page, () => make(page, P.l, ok => { if (fin) return; if (ok) { fin = true; if (!tries) ctx.earn(1, { l: P.l }); else ctx.got++; i++; toast(pick(CHEERS)); ctx.after(next, 900); } else { tries++; ctx.miss(); } })); })();
 }
 const numAsk = (page, label, ans, done) => { window.__ans = ans; const b = el('span', { class: 'bx in', id: 'ansBox' }, '?'); b.onclick = async () => { const v = await askInput('num', '', 3); if (v == null || v === '') return; b.textContent = v; const ok = +v === ans; b.className = 'bx in ' + (ok ? 'good' : 'bad'); if (!ok) { shakeEl(b); toast('Not that one. Try again!', false); } done(ok); }; page.append(el('div', { class: 'eq', style: 'margin:14px 0' }, el('span', { html: rich(label) }), b)); };
 register({

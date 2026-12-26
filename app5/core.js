@@ -292,6 +292,12 @@ function askInput(kind, cur = '', maxLen = 3) {
   });
 }
 
+// Build one question of a round-based game so that it does not repeat an earlier question on the same board.
+// A question is recognised by its text (whatever order the choices come in) plus how much is drawn; after a few tries a repeat is let through rather than hang.
+function freshRound(ctx, page, build) {
+  ctx._seen = ctx._seen || new Set();
+  for (let t = 0; ; t++) { page.innerHTML = ''; build(); const sig = [...page.textContent.replace(/\s/g, '')].sort().join('') + '|' + page.querySelectorAll('svg *').length + '|' + [...page.querySelectorAll('svg [fill]')].slice(0, 40).map(n => n.getAttribute('fill')).join(''); if (!ctx._seen.has(sig) || t >= 40) { ctx._seen.add(sig); return; } }
+}
 // ================= app shell
 const GROUPS = ['Algebra', 'My games', 'Numbers', 'Words', 'Puzzles', 'Patterns', 'Fun games'];
 const GCOL = { Algebra: 't4', 'My games': 't3', Numbers: 't1', Words: 't2', Puzzles: 't3', Patterns: 't5', 'Fun games': 't4' };
@@ -433,7 +439,7 @@ function openGame(g, from, resume) {
   function start(keep) {
     if (padResolve) padResolve(null); stopSpeak(); stopClock(); closeWinCard();
     App.gen = (App.gen || 0) + 1;
-    ctx.stage.innerHTML = ''; ctx.stage.scrollTop = 0; ctx.setCheck(null); ctx._new = null; ctx.prompt = ''; ctx.wrongs = 0; ctx.checked = false; ctx.got = 0; ctx.total = 0; ctx.won = false; ctx.coinsHere = 0; ctx.clockLost = false; ctx._skip = 0; ctx._best = 0; ctx._inst = ''; ctx.touched = false; ctx.stage.onpointerdown = () => { ctx.touched = true; };
+    ctx.stage.innerHTML = ''; ctx.stage.scrollTop = 0; ctx.setCheck(null); ctx._new = null; ctx.prompt = ''; ctx.wrongs = 0; ctx.checked = false; ctx.got = 0; ctx.total = 0; ctx.won = false; ctx.coinsHere = 0; ctx.clockLost = false; ctx._skip = 0; ctx._best = 0; ctx._inst = ''; ctx._seen = null; ctx.touched = false; ctx.stage.onpointerdown = () => { ctx.touched = true; };
     if (keep) { ctx.level = Math.min(keep.level, nl - 1); ctx.frac = keep.frac || 0; ctx.seed = keep.seed; ctx._skip = keep.got; }
     else { const d = ctx.manual != null ? ctx.manual + 1 : dialGet(g); ctx.level = Math.min(nl - 1, Math.floor(d) - 1); ctx.frac = d - Math.floor(d); ctx.seed = (Math.random() * 4294967296) >>> 0; }
     const lv = $('#levels'); lv.innerHTML = '';

@@ -8,7 +8,7 @@ function rounds(ctx, total, make) {
   const next = () => {
     ctx.stage.innerHTML = '';
     if (i >= total) { ctx.prompt = ''; ctx.stage.append(el('div', { class: 'card', style: 'text-align:center' }, el('img', { src: icon('trophy'), alt: '', style: 'width:120px' }), el('h3', {}, 'All done!'))); ctx.status('Great job!'); speak('Great job!'); ctx.win(); return; }
-    i++; const page = el('div', { class: 'page kid' }); ctx.stage.append(page); make(page, i, next); ctx.status(`Question ${i} of ${total}`);
+    i++; const page = el('div', { class: 'page kid' }); ctx.stage.append(page); freshRound(ctx, page, () => make(page, i, next)); ctx.status(`Question ${i} of ${total}`);
   };
   next();
 }

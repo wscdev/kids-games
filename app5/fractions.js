@@ -233,7 +233,7 @@ register({
 // ---- two more fraction games: a fraction of a group, and the number line
 function fracRounds(ctx, N, make) {
   const page = el('div', { class: 'page kid' }); ctx.stage.append(page); ctx.goal(N); let i = 0, tries = 0;
-  function next() { page.innerHTML = ''; tries = 0; let fin = false; if (i === N) return ctx.win(); ctx.status(`Question ${i + 1} of ${N}`); make(page, i, ok => { if (fin) return; if (ok) { fin = true; if (tries === 0) ctx.earn(1); else ctx.got++; i++; toast(pick(CHEERS)); ctx.after(next, 700); } else { tries++; ctx.miss(); toast('Not quite. Try again!', false); } }); }
+  function next() { page.innerHTML = ''; tries = 0; let fin = false; if (i === N) return ctx.win(); ctx.status(`Question ${i + 1} of ${N}`); freshRound(ctx, page, () => make(page, i, ok => { if (fin) return; if (ok) { fin = true; if (tries === 0) ctx.earn(1); else ctx.got++; i++; toast(pick(CHEERS)); ctx.after(next, 700); } else { tries++; ctx.miss(); toast('Not quite. Try again!', false); } })); }
   next();
 }
 register({
@@ -249,17 +249,17 @@ register({
   }
 });
 register({
-  id: 'f_line', name: 'Number line', icon: 'fractions', group: 'Fractions', sub: 'fractions', levels: { 1: ['Halves and quarters', 'Up to eighths', 'Up to twelfths', 'Past one whole'], 2: ['Up to eighths', 'Up to twelfths', 'Past one whole'] },
+  id: 'f_line', name: 'Number line', icon: 'fractions', group: 'Fractions', sub: 'fractions', levels: { 1: ['Halves, thirds and quarters', 'Up to eighths', 'Up to twelfths', 'Past one whole'], 2: ['Up to eighths', 'Up to twelfths', 'Past one whole'] },
   start(ctx) {
     const lv = flv(ctx);
     fracRounds(ctx, 6, (page, i, done) => {
-      const d = pick([[2, 4], [3, 4, 5, 6, 8], [6, 8, 10, 12], [2, 3, 4, 5, 6]][Math.min(lv, 3)]), top = lv >= 3 ? 2 : 1, n = lv >= 3 ? RI(d + 1, 2 * d - 1) : RI(1, d - 1), W = 900, x = t => 60 + t * (W - 120) / (d * top);
+      const d = pick([[2, 3, 4], [3, 4, 5, 6, 8], [6, 8, 10, 12], [2, 3, 4, 5, 6]][Math.min(lv, 3)]), top = lv >= 3 ? 2 : 1, n = lv >= 3 ? RI(d + 1, 2 * d - 1) : RI(1, d - 1), W = 900, x = t => 60 + t * (W - 120) / (d * top);
       const q = el('div', { class: 'bigq', style: 'display:flex;justify-content:center;align-items:center;gap:14px' }, 'Tap where'); const fs = sv('svg', { viewBox: '0 0 80 100', width: 66, height: 84 }); fs.append(fracG(40, 50, n, d, 36, '#5f3dc4')); q.append(fs, 'lives.'); page.append(q);
       const svg = sv('svg', { viewBox: `0 0 ${W} 200`, style: 'width:100%;max-width:900px' }); page.append(svg); svg.append(sv('line', { x1: x(0), x2: x(d * top), y1: 90, y2: 90, stroke: '#343a40', 'stroke-width': 6, 'stroke-linecap': 'round' }));
       window.__ans = n;
       for (let t = 0; t <= d * top; t++) {
         const whole = t % d === 0; svg.append(sv('line', { x1: x(t), x2: x(t), y1: whole ? 60 : 72, y2: whole ? 120 : 108, stroke: '#343a40', 'stroke-width': whole ? 6 : 4 })); if (whole) svg.append(sv('text', { x: x(t), y: 160, 'text-anchor': 'middle', 'font-size': 38, 'font-weight': 800, fill: '#343a40', text: t / d }));
-        else { const hit = sv('circle', { cx: x(t), cy: 90, r: Math.min(26, (W - 120) / (d * top) / 2), fill: 'transparent', 'data-t': t }); svg.append(hit); tap(hit, () => { svg.append(sv('circle', { cx: x(t), cy: 90, r: 14, fill: t === n ? '#37b24d' : '#f03e3e', class: 'pop' })); done(t === n); }); }
+        else { const hit = sv('circle', { cx: x(t), cy: 90, r: Math.min(26, (W - 120) / (d * top) / 2), fill: 'transparent', 'data-t': t }); svg.append(hit); tap(hit, () => { const dot = sv('circle', { cx: x(t), cy: 90, r: 14, fill: t === n ? '#37b24d' : '#f03e3e', class: 'pop' }); svg.append(dot); if (t !== n) setTimeout(() => dot.remove(), 1100); done(t === n); }); }
       }
     });
   }

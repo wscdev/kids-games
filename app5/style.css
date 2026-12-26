@@ -138,6 +138,12 @@ th{font-size:14px;color:#666}
 .seq.nm span{min-width:86px;height:86px;font-size:40px}
 .seq span.q{background:#f3f0ff;border-color:#7048e8;border-style:dashed;color:#7048e8}
 .seq span.word{font-size:52px;min-width:0;padding:0 28px}
+.seq.col{flex-direction:column;align-items:center;flex-wrap:nowrap;gap:8px;margin:10px 0}
+.seq.col{--h:clamp(38px,calc((100dvh - 330px) / var(--n,6) - 8px),62px)}
+.seq.col span{min-width:150px;height:var(--h);font-size:calc(var(--h) * .58);border-radius:16px}
+.seq span.q{cursor:pointer}
+.seq span.q.good{background:#d3f9d8;border-color:#37b24d;border-style:solid;color:#2b8a3e}
+.seq span.q.bad{background:#ffe3e3;border-color:#f03e3e;color:#c92a2a}
 .clues{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .clue{border-radius:18px;background:#fff9db;border:3px solid #fab005;padding:8px;display:flex;flex-direction:column;align-items:center;font-weight:800;font-size:26px;color:#343a40}
 .clue .e{font-size:56px;line-height:1.1}
@@ -217,6 +223,8 @@ th{font-size:14px;color:#666}
 .phone .seq.em span{min-width:50px;height:58px;font-size:32px}
 .phone .seq.nm span{min-width:56px;height:60px;font-size:28px}
 .phone .seq span.word{font-size:36px}
+.phone .seq.col{--h:clamp(36px,calc((100dvh - 300px) / var(--n,6) - 8px),52px)}
+.phone .seq.col span{min-width:130px}
 .phone .whoBtn{font-size:22px;padding:12px 14px 10px}.phone .whoBtn img{width:100px;height:100px}
 .phone .clue{font-size:20px}.phone .clue .e{font-size:40px}
 .phone table{font-size:14px;display:block;overflow-x:auto;white-space:nowrap}

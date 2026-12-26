@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '5.1.11.0000';   // set by the build: big version . small version . code build . picture build
+const VERSION = '5.1.12.0000';   // set by the build: big version . small version . code build . picture build
 // is version a newer than version b? Compared part by part as numbers
 const verNewer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; };
 // ================= helpers
@@ -162,13 +162,25 @@ function dialSet(g, v) {
 const shownLevel = g => Math.max(store.get('shown', {})[g.id] || 1, Math.floor(dialGet(g)));
 // ================= algebra chapters unlock the other games
 const chapN = () => store.get('chapN', 0);
-function isOpen(g) { return App.parent || bandOf() === 0 || !g.chapter || g.chapter <= chapN(); }
-function passChapter(n) { const was = chapN(); if (!live() || n <= was) return []; funWorked(); store.set('chapN', n); return App.games.filter(g => g.chapter > was && g.chapter <= n && g.id !== 'alg' && fits(g, bandOf()) && !g.sub); }
+function isOpen(g) { return App.parent || bandOf() === 0 || !g.fun || !g.chapter || g.chapter <= chapN(); }
+// ---- earning. A learning game pays coins once the idea behind it has been learned:
+// the algebra games by their chapter, the others by their concept lesson (when that lesson exists). A game the child had already
+// played before lessons arrived keeps earning, and what has been earned is never switched off again.
+const LESSONS = {}, LESSON_ORDER = {};
+const lesState = () => store.get('les', {}), lessonPassed = id => !!(lesState()[id] || {}).p;
+function grandfather() { if (App.player < 0 || store.get('gfInit', 0)) return; const s = store.get('stats', {}), gf = {}; Object.keys(s).forEach(id => { if ((s[id].wins || 0) > 0 || (s[id].right || 0) > 0) gf[id] = 1; }); store.set('gf', gf); store.set('gfInit', 1); }
+function earnNeed(g) {   // what still has to be done before this game pays, or null when it pays already
+  if (!g || g.fun || g.folder || g.id === 'alg' || bandOf() === 0) return null; if (store.get('gf', {})[g.id]) return null;
+  if (g.cat === 'cat_algebra') return chapN() >= g.chapter ? null : { text: 'algebra chapter ' + g.chapter, go: () => openGame(gameById('alg'), gameById('cat_algebra')) };
+  const L = g.needs && LESSONS[g.needs]; return L && !lessonPassed(L.id) ? { text: 'the lesson "' + L.title + '"', go: () => openLesson(L.id, gameById(g.cat)) } : null;
+}
+const earnOK = g => !live() || !earnNeed(g);
+function passChapter(n) { const was = chapN(); if (!live() || n <= was) return []; funWorked(); store.set('chapN', n); return App.games.filter(g => g.chapter > was && g.chapter <= n && g.id !== 'alg' && fits(g, bandOf()) && !g.sub && (g.fun || g.cat === 'cat_algebra')); }
 // ================= daily quest: one board from each of three games
 function quest() {
   let q = store.get('quest', null);
   if (!q || q.d !== today()) {
-    const b = bandOf(), open = App.games.filter(g => !g.fun && !g.sub && fits(g, b) && isOpen(g)).map(g => g.id);
+    const b = bandOf(), open = App.games.filter(g => !g.fun && !g.sub && (b === 0 ? !g.folder : !g.cat) && g.id !== 'cat_algebra' && (g.folder ? App.games.some(x => (x.cat === g.id || x.sub === g.id) && fits(x, b)) : fits(g, b)) && isOpen(g)).map(g => g.id).concat(b > 0 ? ['alg'] : []);
     // algebra every day for those who have it, plus two other open games that change from day to day
     let ids = ['alg'].filter(i => open.includes(i)); ids = ids.concat(sample(open.filter(i => !ids.includes(i)), 3)).slice(0, 3);
     q = { d: today(), ids, done: [], paid: false }; store.set('quest', q);
@@ -176,7 +188,7 @@ function quest() {
   return q;
 }
 function questDone(id) {
-  if (!live()) return; const q = quest(); if (!q.ids.includes(id) || q.done.includes(id)) return;
+  if (!live()) return; const q = quest(), g0 = gameById(id) || {}; id = [id, g0.sub, g0.cat].find(x => x && q.ids.includes(x)); if (!id || q.done.includes(id)) return;
   q.done.push(id); if (q.done.length === q.ids.length && !q.paid) { q.paid = true; setTimeout(() => { toast('Today\'s bonus earned! 10 extra coins.'); addCoins(10); }, 2300); }
   store.set('quest', q);
 }
@@ -318,8 +330,8 @@ function freshRound(ctx, page, build) {
   for (let t = 0; ; t++) { page.innerHTML = ''; build(); const sig = [...page.textContent.replace(/\s/g, '')].sort().join('') + '|' + page.querySelectorAll('svg *').length + '|' + [...page.querySelectorAll('svg [fill]')].slice(0, 40).map(n => n.getAttribute('fill')).join(''); if (!ctx._seen.has(sig) || t >= 40) { ctx._seen.add(sig); return; } }
 }
 // ================= app shell
-const GROUPS = ['Algebra', 'My games', 'Numbers', 'Words', 'Puzzles', 'Patterns', 'Fun games'];
-const GCOL = { Algebra: 't4', 'My games': 't3', Numbers: 't1', Words: 't2', Puzzles: 't3', Patterns: 't5', 'Fun games': 't4' };
+const GROUPS = ['Categories', 'Algebra', 'My games', 'Numbers', 'Words', 'Puzzles', 'Patterns', 'Fun games'];
+const GCOL = { Categories: 't1', Algebra: 't4', 'My games': 't3', Numbers: 't1', Words: 't2', Puzzles: 't3', Patterns: 't5', 'Fun games': 't4' };
 function register(g) {
   g.bands = g.bands || [1, 2]; if (g.chapter == null) g.chapter = g.bands.includes(0) && g.bands.length === 1 ? 0 : 1;
   g.color = g.color || GCOL[g.group] || 't1'; App.games.push(g);
@@ -327,12 +339,13 @@ function register(g) {
 const gameById = id => App.games.find(g => g.id === id);
 const closeWinCard = () => document.querySelectorAll('.winGate').forEach(n => n.remove());
 function tileFor(g, o = {}) {
-  const locked = !isOpen(g), sub = o.sub || (g.fun ? (App.parent ? 'Free in parent mode' : funNeedsWork() ? 'Do one puzzle first' : funCost(g) ? 'Costs ' + funCost(g) + ' coins' : 'Free today') : g.folder ? '' : 'Level ' + shownLevel(g));
-  return el('button', { class: 'tile' + (locked ? ' lock' : '') + (o.wide ? ' wide' : ''), 'data-id': g.id, style: `background:var(--${g.color})`, onclick: () => locked ? toast('Finish algebra chapter ' + g.chapter + ' to open this.', false) : openGame(g, o.from) },
+  const locked = !isOpen(g), sub = o.sub || (g.fun ? (App.parent ? 'Free in parent mode' : funNeedsWork() ? 'Do one puzzle first' : funCost(g) ? 'Costs ' + funCost(g) + ' coins' : 'Free today') : g.folder ? (g.catSub ? g.catSub() : '') : (!App.parent && earnNeed(g) ? 'No coins yet · ' : '') + 'Level ' + shownLevel(g));
+  return el('button', { class: 'tile' + (locked ? ' lock' : '') + (o.wide ? ' wide' : ''), 'data-id': g.id, style: `background:var(--${g.color})`, onclick: () => { if (locked) return toast('Finish algebra chapter ' + g.chapter + ' to open this.', false); openGame(g, o.from); if (typeof offerStrategy === 'function') offerStrategy(g, o.from); } },
     el('img', { src: icon(g.icon), alt: '' }), el('div', {}, el('div', { class: 'nm' }, g.name), el('div', { class: 'st' }, locked ? 'Opens after chapter ' + g.chapter : sub)));
 }
 let resumeTried = {};
 function showHome() {
+  { const n = $('#earnNote'); if (n) n.hidden = true; }
   if (padResolve) padResolve(null); stopSpeak(); stopClock(); closeWinCard();
   App.gen = (App.gen || 0) + 1; App.cur = null; $('#game').hidden = true; const h = $('#home'); h.hidden = false; h.innerHTML = ''; h.scrollTop = 0;
   const P = players();
@@ -349,17 +362,19 @@ function showHome() {
     P.length > 1 ? el('button', { class: 'rnd', id: 'btnSwitch', 'aria-label': 'Switch player', onclick: () => { App.player = -1; App.parent = false; showHome(); } }, el('img', { src: icon('guest'), alt: '' })) : null,
     el('button', { class: 'rnd', id: 'btnParent', 'aria-label': 'Parent', onclick: () => App.parent ? showParent() : parentGate(showParent) }, el('img', { src: icon(App.parent ? 'parentkey' : 'padlock'), alt: '' }))));
   if (App.parent) h.append(el('p', { class: 'note' }, 'Parent mode is on: every game is open and free, and nothing is recorded. ', el('button', { class: 'pill s', style: 'padding:4px 12px;font-size:15px', onclick: () => { App.parent = false; showHome(); } }, 'Leave parent mode')));
-  const mine = App.games.filter(g => !g.sub && (fits(g, b) || App.parent));
+  grandfather();
+  // ages 7 and up see one tile for each category; the youngest see their few games directly
+  const mine = App.games.filter(g => b === 0 && !App.parent ? !g.folder && g.id !== 'lesson' && fits(g, b) : !g.sub && !g.cat && g.id !== 'lesson' && (g.folder ? App.games.some(x => (x.cat === g.id || x.sub === g.id) && (fits(x, b) || App.parent)) : fits(g, b) || App.parent));
   if (!App.parent) {
-    const q = quest(); if (q.ids.length) h.append(el('div', { class: 'quest' }, el('img', { src: icon('quest'), alt: '' }), el('span', {}, q.paid ? 'Today\'s bonus earned: 10 extra coins!' : `Today's bonus: finish one puzzle in each of these ${q.ids.length} games and get 10 extra coins. ${q.done.length} of ${q.ids.length} done.`),
-      ...q.ids.map(id => { const g = gameById(id); return g ? el('button', { class: 'q' + (q.done.includes(id) ? ' done' : ''), 'data-quest': id, onclick: () => openGame(g) }, (q.done.includes(id) ? '✓ ' : '▶ ') + g.name) : null; })));
+    const q = quest(); if (q.ids.length) h.append(el('div', { class: 'quest' }, el('img', { src: icon('quest'), alt: '' }), el('span', {}, q.paid ? 'Today\'s bonus earned: 10 extra coins!' : `Today's bonus: finish one puzzle in each of these ${q.ids.length} and get 10 extra coins. ${q.done.length} of ${q.ids.length} done.`),
+      ...q.ids.map(id => { const g = gameById(id); return g ? el('button', { class: 'q' + (q.done.includes(id) ? ' done' : ''), 'data-quest': id, onclick: () => openGame(g, g.cat ? gameById(g.cat) : null) }, (q.done.includes(id) ? '✓ ' : '▶ ') + g.name) : null; })));
   }
   const alg = mine.find(g => g.id === 'alg');
   if (alg) { const n = chapN(); h.append(el('div', { class: 'tiles', style: 'margin-top:16px' }, tileFor(alg, { wide: true, sub: n >= 12 ? 'All 12 chapters done' : 'Chapter ' + (n + 1) + ' of 12' + (alg.chapterName ? ': ' + alg.chapterName(n + 1) : '') }))); }
   const open = mine.filter(g => g !== alg && isOpen(g)), next = mine.filter(g => !isOpen(g) && g.chapter === chapN() + 1), later = mine.filter(g => !isOpen(g) && g.chapter > chapN() + 1);
   for (const gr of GROUPS) {
     const L = open.filter(g => g.group === gr); if (!L.length) continue;
-    h.append(el('h2', {}, gr === 'Fun games' ? 'Fun games (these cost coins)' : gr)); h.append(el('div', { class: 'tiles' }, L.map(g => tileFor(g))));
+    h.append(el('h2', {}, gr === 'Fun games' ? 'Fun games' : gr === 'Categories' ? 'Learning' : gr)); h.append(el('div', { class: 'tiles' }, L.map(g => tileFor(g))));
   }
   if (next.length || later.length) {
     h.append(el('h2', {}, 'Still locked')); const box = el('div', { class: 'tiles' }); next.forEach(g => box.append(tileFor(g)));
@@ -394,6 +409,7 @@ function openGame(g, from, resume) {
     earn(n = 1, o = {}) {
       track(g.id, 'right', n); if (o.key) { trackMiss(o.key, -1); Facts.note(o.key, true); }
       ctx.got += n; saveOpen(); if (ctx._skip > 0) { ctx._skip -= n; return 0; }
+      if (!ctx.pays) return 0;
       const c = (o.coins != null ? o.coins : (o.l != null ? o.l : ctx.level) + 1) * n; ctx.coinsHere += c; return addCoins(c);
     },
     miss(key) { ctx.wrongs++; track(g.id, 'wrong'); if (key) { trackMiss(key); Facts.note(key, false); } },
@@ -403,7 +419,7 @@ function openGame(g, from, resume) {
       if (ctx.won) return; ctx.won = true; { const u = $('#progress u'); if (u) u.style.width = '100%'; } store.set('open', null); const T = (Date.now() - ctx.t0) / 1000;
       confetti(); toast(msg || pick(CHEERS)); track(g.id, 'wins');
       if (!g.fun && live()) {
-        if (!g.noBonus) { const bonus = 2 * (ctx.level + 1); ctx.coinsHere += bonus; setTimeout(() => addCoins(bonus), 500); }
+        if (!g.noBonus && ctx.pays) { const bonus = 2 * (ctx.level + 1); ctx.coinsHere += bonus; setTimeout(() => addCoins(bonus), 500); }
         const key = g.id + '|' + ctx.level, tm = store.get('tm', {}), med = (tm[key] || []).length >= 2 ? median(tm[key]) : 0;
         if (ctx.timed) clockWon(key, T); else if (clockT === 0 && ctx.clockLost) { }
         if (ctx.manual == null && !g.noDial) {
@@ -412,7 +428,7 @@ function openGame(g, from, resume) {
           const before = shownLevel(g); dialSet(g, dialGet(g) + d); if (shownLevel(g) > before) setTimeout(() => toast('Level ' + shownLevel(g) + '! The next one is harder.'), 1900);
         }
         if (ctx.wrongs === 0 && !ctx.timed) { (tm[key] = tm[key] || []).push(Math.round(T)); if (tm[key].length > 5) tm[key].shift(); store.set('tm', tm); }
-        questDone(g.sub || g.id);
+        questDone(g.id);
       }
       if (!g.fun) funWorked(); endBoard(true);
       stopClock();
@@ -439,7 +455,7 @@ function openGame(g, from, resume) {
     const t0 = Math.max(8, Math.round(median(tm) * 0.9 * (b === 2 ? 0.8 : 1))); return { t: t0, t0, floor: Math.max(5, Math.round(t0 * 0.4)), miss: 0, fresh: true };
   }
   function offerClock() {
-    if (b === 0 || g.fun || g.noClock || !live() || ctx.timed || ctx.got || ctx.won || ctx.checked || ctx.manual != null) return; const cs = clockState(); if (!cs) return;
+    if (b === 0 || g.fun || g.noClock || !live() || !ctx.pays || ctx.timed || ctx.got || ctx.won || ctx.checked || ctx.manual != null) return; const cs = clockState(); if (!cs) return;
     const s = $('#status'); if (s.querySelector('.clk')) return; const mast = store.get('mast', {})[ckey()];
     s.append(el('button', { class: 'pill b clk', onclick: () => { ctx.timed = true; start(); } }, el('img', { src: icon('clock'), alt: '', style: 'width:22px;height:22px;vertical-align:-4px;margin-right:4px' }), mast ? 'Mastered. Race again' : 'Beat the clock: ' + cs.t + ' s'));
   }
@@ -473,6 +489,9 @@ function openGame(g, from, resume) {
     if ((App.parent || g.fun) && nl > 1) names.forEach((name, i) => lv.append(el('button', { class: 'chip' + (i === ctx.level ? ' on' : ''), onclick: () => { ctx.manual = i; if (g.fun) store.set('fl_' + g.id, i); start(); } }, name)));
     else if (!g.fun && !g.folder && nl > 1) lv.append(el('span', { class: 'chip on' }, (store.get('mast', {})[ckey()] ? '🏅 ' : '') + 'Level ' + (ctx.level + 1) + (names[ctx.level] ? ': ' + names[ctx.level] : '')));
     $('#btnNew').hidden = !!g.noNew; $('#btnNew').textContent = PHONE ? '🔄 New' : '🔄 New puzzle';
+    { // a game whose idea has not been learned yet can be played, but pays nothing, and says how to switch coins on
+      const need = live() ? earnNeed(g) : null; ctx.pays = !need; let note = $('#earnNote'); if (!note) { note = el('div', { id: 'earnNote' }); $('#stage').before(note); } note.hidden = !need; note.innerHTML = '';
+      if (need) note.append(el('span', {}, '🪙 No coins here yet. Finish ' + need.text + ' and this game pays coins for good.'), el('button', { class: 'pill o', id: 'earnGo', style: 'padding:4px 12px;margin-left:8px', onclick: () => leave(need.go) }, 'Go there')); }
     ctx.status('');
     if (g.fun && !App.parent && !ctx.paid) {
       const cost = funCost(g), wait = funNeedsWork(), can = !wait && coins() >= cost, C = CFG(); lv.innerHTML = ''; $('#btnNew').hidden = true;
@@ -490,7 +509,7 @@ function openGame(g, from, resume) {
   }
   // leaving a started board before 80% costs one coin; after that, or before the first right answer, it is free
   function leave(then) {
-    const frac = ctx.total ? ctx.got / ctx.total : 0, fee = live() && !g.fun && !g.noQuitFee && ctx.got > 0 && !ctx.won && frac < 0.8;
+    const frac = ctx.total ? ctx.got / ctx.total : 0, fee = live() && !g.fun && !g.noQuitFee && ctx.pays && ctx.got > 0 && !ctx.won && frac < 0.8;
     const started = !ctx.won && !g.folder && (ctx.got > 0 || ctx.wrongs > 0 || ctx.touched) && !(g.fun && !App.parent && !ctx.paid);
     if (!started) { if (!fee) store.set('open', null); return then(); }
     const text = fee ? (coins() > 0 ? 'Leaving now costs 1 coin. Finish it and you keep everything.' : 'You are so close. Keep going!') : g.fun && !App.parent ? 'Leaving ends this game. It still counts as your fun game.' : 'This puzzle will be gone if you leave.';

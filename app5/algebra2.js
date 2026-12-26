@@ -115,7 +115,7 @@ register({
       if (N < 12) p.append(el('p', { class: 'note' }, 'Too easy? Take the check of any chapter further down. Pass it and every chapter before it counts as done.'));
       CH.forEach((C, i) => {
         const n = i + 1, passed = n <= N, cur = n === N + 1, open = passed || cur || App.parent, done = part => store.get(key(i, part), 0) ? ' ✓' : '';
-        const opens = App.games.filter(g => g.chapter === n && g.id !== 'alg' && !g.sub && fits(g, ctx.band)).map(g => g.name);
+        const opens = App.games.filter(g => g.chapter === n && g.id !== 'alg' && !g.sub && (g.fun || g.cat === 'cat_algebra') && fits(g, ctx.band)).map(g => g.name);
         const card = el('div', { class: 'card' + (passed ? ' good' : ''), 'data-ch': n, style: '' }, el('h3', {}, `${n}. ${C.name}` + (passed ? '  ✓' : '')));
         // a child who already knows it can skip straight to any chapter by passing its check
         if (!open) card.append(el('div', { class: 'row' }, el('span', { class: 'sub' }, 'Know this already?'), el('button', { class: 'pill p', 'data-check': n, onclick: () => check(i) }, '🔑 Skip to here: take the check')));
@@ -207,7 +207,7 @@ register({
         const pass = ok >= 8; msg.hidden = false; msg.innerHTML = ''; msg.className = 'card ' + (pass ? 'good' : ''); msg.id = 'checkResult';
         if (pass) {
           const opened = passChapter(n); msg.append(el('h3', {}, `${ok} out of ${tot}. Chapter ${n} passed!`));
-          if (opened.length) msg.append(el('p', { class: 'big' }, 'You opened ' + (opened.length === 1 ? 'a new game' : opened.length + ' new games') + ':'), el('div', { class: 'tiles' }, opened.map(g => tileFor(g))));
+          if (opened.length) msg.append(el('p', { class: 'big' }, (opened.length === 1 ? 'This game is' : 'These games are') + ' switched on now:'), el('div', { class: 'tiles' }, opened.map(g => tileFor(g))));
           msg.append(el('div', { class: 'row', style: 'margin-top:12px' }, n < 12 ? el('button', { class: 'pill b', onclick: () => lesson(i + 1, 0) }, `▶ Chapter ${n + 1}: ${CH[i + 1].name}`) : el('b', {}, 'You have finished all twelve chapters!'), el('button', { class: 'pill s', onclick: menu }, 'All chapters')));
           if (live()) setTimeout(() => addCoins(10), 900); cheer(opened.length ? 'New game unlocked!' : 'Chapter passed!');
         } else {

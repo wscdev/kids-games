@@ -147,11 +147,16 @@ function showReport(i, days = 7, openId) {
       if (openId === G.id) Object.keys(G.lv).sort((x, y) => x - y).forEach(l => rows.push(row('   Level ' + (+l + 1) + (lv[l] ? ': ' + lv[l] : ''), G.lv[l], '', { style: 'color:#5c6470;font-size:14px' }))); });
     h.append(el('div', { class: 'card', style: 'overflow-x:auto' }, el('h3', {}, title), el('table', { class: 'rep' }, el('tr', {}, ['Game', 'Boards', 'Finished', 'Left', 'Mistakes a board', 'Time a board', 'Total time', 'Coins a minute', 'Top level'].map(t => el('th', {}, t))), rows))); };
   table('Learning games', learn); table('Fun games', fun);
+  // lessons: which ideas are passed, and which pages took longest or drew the most wrong tries
+  asPlayer(i, () => { const lp = store.get('lp', {}), les = store.get('les', {}), ids = Object.keys(LESSONS).filter(id => lp[id] || les[id]); if (!ids.length) return;
+    const rows = ids.map(id => { const L = LESSONS[id], pg = lp[id] || {}, ks = Object.keys(pg), secs = ks.reduce((s, k) => s + pg[k][1], 0), wr = ks.reduce((s, k) => s + pg[k][2], 0), worst = ks.filter(k => pg[k][2] > 0).sort((x, y) => pg[y][2] - pg[x][2])[0], st = les[id] || {};
+      return el('tr', {}, el('td', {}, L.title), el('td', {}, L.kind === 'concept' ? 'Idea' : 'Game method'), el('td', {}, L.kind === 'concept' ? (st.p ? 'Passed' : 'Not yet') : (st.s ? 'Seen' : 'Not yet')), el('td', {}, fmtTime(secs)), el('td', {}, String(wr)), el('td', {}, worst != null ? 'Page ' + (+worst + 1) + ' (' + pg[worst][2] + ' wrong)' : '–')); });
+    h.append(el('div', { class: 'card', style: 'overflow-x:auto' }, el('h3', {}, 'Lessons'), el('table', { class: 'rep' }, el('tr', {}, ['Lesson', 'Kind', 'State', 'Time on pages', 'Wrong tries', 'Hardest page'].map(t => el('th', {}, t))), rows))); });
   h.append(el('p', { class: 'sub' }, '"Left" means a board that was started and then abandoned or swapped for a new one. Tap a game to see each level.'));
 }
 // A file the developer can read: no names, only "player 1", the age band, and the numbers.
 function exportStats() {
-  const out = { app: 'Puzzle Box', version: VERSION, made: new Date().toISOString().slice(0, 10), note: 'log rows: yymmdd|game|level -> [boards, won, left, right, wrong, seconds, coins]', players: players().map((p, i) => asPlayer(i, () => ({ player: i + 1, band: bandOf(p), coins: store.get('coins', 0), chapters: store.get('chapN', 0), dial: store.get('dial', {}), totals: store.get('stats', {}), missed: store.get('miss', {}), coinsByDay: store.get('hist', {}), log: store.get('log', {}) }))) };
+  const out = { app: 'Puzzle Box', version: VERSION, made: new Date().toISOString().slice(0, 10), note: 'log rows: yymmdd|game|level -> [boards, won, left, right, wrong, seconds, coins]; lessonPages: lesson -> page -> [visits, seconds, wrong tries]', players: players().map((p, i) => asPlayer(i, () => ({ player: i + 1, band: bandOf(p), coins: store.get('coins', 0), chapters: store.get('chapN', 0), dial: store.get('dial', {}), totals: store.get('stats', {}), missed: store.get('miss', {}), coinsByDay: store.get('hist', {}), log: store.get('log', {}), lessons: store.get('les', {}), lessonPages: store.get('lp', {}) }))) };
   const text = JSON.stringify(out), name = 'puzzle-box-stats-' + out.made + '.json', file = (() => { try { return new File([text], name, { type: 'application/json' }); } catch (e) { return null; } })();
   window.__export = text;
   if (file && navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: 'Puzzle Box stats' }).catch(() => { });

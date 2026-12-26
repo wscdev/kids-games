@@ -10,7 +10,7 @@ const pAsk = (page, label, ans, done) => { window.__ans = ans; const b = el('spa
 
 // ---- Number patterns
 function seqRule(lv) {
-  if (lv === 0) { const t = pick(['+', '+', '−', '×']), k = t === '×' ? 2 : RI(2, 9), a = t === '−' ? RI(40, 60) : RI(1, 9); return { s1: [t, k], start: a, text: (t === '+' ? 'add ' : t === '−' ? 'take away ' : 'times ') + k }; }
+  if (lv === 0) { const t = pick(['+', '+', '−', '×']), k = t === '×' ? RI(2, 3) : RI(2, 9), a = t === '−' ? RI(Math.max(40, 5 * k + 1), 60) : t === '×' && k === 3 ? RI(1, 4) : RI(1, 9); return { s1: [t, k], start: a, text: (t === '+' ? 'add ' : t === '−' ? 'take away ' : 'times ') + k }; }
   if (lv === 1) { const d0 = RI(1, 3), inc = RI(1, 2), a = RI(1, 6); return { grow: [d0, inc], start: a, text: `add ${d0}, then ${d0 + inc}, then ${d0 + 2 * inc}: the step grows by ${inc}` }; }
   if (lv === 2) { const m = RI(2, 3), c = RI(1, 4), a = RI(1, 3); return { s1: ['×', m], s2: ['+', c], start: a, both: true, text: `times ${m}, then add ${c}, every time` }; }
   if (lv === 3) { const a1 = RI(1, 4), m = RI(2, 3), a = RI(1, 3); return { s1: ['+', a1], s2: ['×', m], start: a, text: `add ${a1}, then times ${m}, taking turns` }; }
@@ -28,10 +28,12 @@ function seqMake(r, n) {
 register({
   id: 'numpattern', name: 'Number patterns', icon: 'numpattern', group: 'Patterns', levels: ['One step', 'A growing step', 'Two steps every time', 'Two steps taking turns', 'Woven patterns', 'Build the rule'],
   start(ctx) {
+    const used = new Set();   // a board never uses the same rule twice
     pRounds(ctx, 5, (page, lv, done) => {
-      const build = lv === 5, r = seqRule(build ? pick([0, 0, 2, 3]) : lv), len = r.weave ? 7 : r.s2 && !r.both ? 6 : 5, seq = seqMake(r, len + 1), gap = !build && Math.random() < 0.35 ? RI(2, len - 1) : len, shown = build ? seq.slice(0, len) : seq.slice(0, len + 1).map((v, i) => i === gap ? '?' : v).slice(0, gap === len ? len + 1 : len);
+      const build = lv === 5; let r; for (let t = 0; t < 40; t++) { r = seqRule(build ? pick([0, 0, 2, 3]) : lv); if (!used.has(r.text)) break; } used.add(r.text);
+      const len = r.weave ? 7 : r.s2 && !r.both ? 6 : 5, seq = seqMake(r, len + 1), gap = !build && Math.random() < 0.35 ? RI(2, len - 1) : len, shown = build ? seq.slice(0, len) : seq.slice(0, len + 1).map((v, i) => i === gap ? '?' : v).slice(0, gap === len ? len + 1 : len);
       page.append(el('h2', { class: 'bigq' }, build ? 'What is the rule?' : gap === len ? 'What comes next?' : 'Which number is missing?'), el('div', { class: 'seq nm col', style: '--n:' + shown.length }, shown.map(v => el('span', v === '?' ? { class: 'q', id: 'ansBox' } : {}, String(v)))));
-      const explain = () => page.append(el('div', { class: 'explain' }, 'The rule: ' + r.text + '.'));
+      window.__rtext = r.text; const explain = () => page.append(el('div', { class: 'explain' }, 'The rule: ' + r.text + '.'));
       if (!build) { const b = page.querySelector('#ansBox'), ans = seq[gap]; let fin = false; window.__ans = ans; page.append(el('p', { class: 'sub', style: 'text-align:center' }, 'Tap the ? to answer.')); b.onclick = async () => { if (fin) return; const v = await askInput('num', '', 4); if (v == null || v === '') return; const ok = +v === ans; b.textContent = v; b.className = 'q ' + (ok ? 'good' : 'bad'); if (ok) { fin = true; explain(); } else { shakeEl(b); toast('Not that one. Try again!', false); setTimeout(() => { if (!fin) { b.textContent = '?'; b.className = 'q'; } }, 1100); } done(ok); }; return; }
       const st = { o1: '+', n1: 1, o2: '', n2: 1, alt: false }, panel = el('div', { class: 'card', style: 'max-width:640px' }), draw = () => {
         panel.innerHTML = ''; const grp = (label, key, opts) => el('div', { class: 'row', style: 'margin:6px 0' }, el('b', { style: 'min-width:110px;text-align:left' }, label), opts.map(o => el('button', { class: 'key' + (st[key] === o[0] ? ' alt' : ''), 'data-k': key + o[0], style: 'width:auto;min-width:52px;height:48px;font-size:22px;padding:0 10px', onclick: () => { st[key] = o[0]; draw(); } }, o[1])));

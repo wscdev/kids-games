@@ -361,7 +361,7 @@ function openGame(g, from, resume) {
       // "Found 2 of 8. Tap three…" is split: the instruction stays on its own line, the count goes to its own strip with a bar
       let prog = null;
       if (typeof t === 'string') { const m = t.match(/^\s*((?:[A-Za-zÀ-ÿ]+ )?(\d+) (?:of|\/) (\d+)(?: [a-z]+)?)[.:]?\s*([\s\S]*)$/); if (m) { const step = /^(Puzzle|Question|Word|Round)/.test(m[1]); prog = { txt: m[1], n: +m[2] - (step ? 1 : 0), m: +m[3] }; t = m[4] || ctx._inst || ''; if (m[4]) ctx._inst = m[4]; } else if (t) ctx._inst = t; }
-      const pr = $('#progress'); pr.hidden = !prog; if (prog) { pr.firstElementChild.textContent = prog.txt; pr.querySelector('u').style.width = Math.max(0, Math.min(100, 100 * prog.n / (prog.m || 1))) + '%'; }
+      const pr = $('#progress'); pr.hidden = !prog || prog.m <= 1; if (prog) { pr.firstElementChild.textContent = prog.txt; pr.querySelector('u').style.width = Math.max(0, Math.min(100, 100 * prog.n / (prog.m || 1))) + '%'; }
       const s = $('#status'); s.innerHTML = ''; s.append(...[].concat(t)); if (ctx.prompt) s.prepend(el('button', { class: 'pill o', style: 'padding:6px 12px', onclick: () => speak(ctx.prompt) }, '🔊')); offerClock(); },
     say(t) { ctx.prompt = t; if (b === 0 || g.voice) speak(t); },
     setCheck(fn) { ctx._check = fn; $('#btnCheck').hidden = !fn; },
@@ -397,7 +397,7 @@ function openGame(g, from, resume) {
       }
       stopClock();
       if (!g.noNew) setTimeout(() => { const s = $('#status'); if (!s.querySelector('.next')) s.append(el('button', { class: 'pill g next', onclick: () => go(false) }, g.fun ? 'Play again ▶' : 'Next puzzle ▶')); }, 80);
-      if (!g.noNew) ctx.after(() => winCard(msg), 900);
+      if (!g.noNew) ctx.after(() => winCard(msg), g.winDelay || 900);
     },
     restart() { start(); }
   };

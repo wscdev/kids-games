@@ -69,13 +69,24 @@ function hexBoard(N, cls, blanksPer, div) {
   return null;
 }
 register({
-  id: 'hex', name: 'Hexagons', icon: 'hex', group: 'Puzzles', levels: ['One digit in the middle', 'Two digits in the middle', 'One side missing', 'Two sides missing', 'Two hexagons', 'Three hexagons', 'Honeycomb'],
+  id: 'hex', name: 'Hexagons', icon: 'hex', group: 'Puzzles', winDelay: 4000, winMore: 'See why', levels: ['One digit in the middle', 'Two digits in the middle', 'One side missing', 'Two sides missing', 'Two hexagons', 'Three hexagons', 'Honeycomb'],
   start(ctx) {
     const lv = ctx.level, N = lv < 4 ? 1 : lv === 4 ? 2 : lv === 5 ? 3 : PHONE ? 4 : 4 + Math.floor(ctx.frac * 3.99), B = hexBoard(N, lv === 0 ? 1 : lv === 1 ? 2 : 3, lv < 2 ? 0 : lv === 2 ? 1 : lv === 3 ? 2 : N === 2 ? 1.5 : 1.34, ctx.band === 2);
     if (!B) return ctx.restart();
     const R = 150, Ap = R * Math.cos(Math.PI / 6), xs = B.H.map(h => h.p[0] * Ap), ys = B.H.map(h => h.p[1] * Ap), x0 = Math.min(...xs) - R - 30, y0 = Math.min(...ys) - R - 30, W = Math.max(...xs) - Math.min(...xs) + 2 * R + 60, Hh = Math.max(...ys) - Math.min(...ys) + 2 * R + 60;
     const svg = board(ctx, W, Hh), gL = sv('g'), gS = sv('g'), blanks = B.sides.filter(s => s.blank).length, total = B.H.length + blanks; let got = 0; ctx.goal(total); svg.append(gL, gS);
-    const tick = () => { got++; ctx.earn(1); show(); if (got === total) ctx.win(); }, show = () => ctx.status(`${got} of ${total} found.  ` + (blanks ? 'Find each middle number. A sign on a spoke says how to get the blank from the number opposite.' : 'What number in the middle links every pair of opposite sides?'));
+    const tick = () => { got++; ctx.earn(1); show(); if (got === total) { why(); ctx.status('Solved! Each arrow shows how the middle number takes you from one side to the side opposite.'); ctx.win(); } }, show = () => ctx.status(`${got} of ${total} found.  ` + (blanks ? 'Find each middle number. A sign on a spoke says how to get the blank from the number opposite.' : 'What number in the middle links every pair of opposite sides?'));
+    // once solved, every spoke says why: an arrow from one side to the side opposite, labelled with the sign and the middle number
+    const gW = sv('g'), gA = sv('g'); svg.append(gW);
+    const why = () => {
+      gS.querySelectorAll('.hsg').forEach(n => n.remove());
+      B.H.forEach(h => { const cx = h.p[0] * Ap - x0, cy = h.p[1] * Ap - y0; for (let p = 0; p < 3; p++) {
+        const an = (p + 3) * Math.PI / 3, ux = Math.cos(an), uy = Math.sin(an), col = PAL[(p * 4 + 4) % PAL.length], tx = cx + ux * 105, ty = cy + uy * 105, lx = cx + ux * 62, ly = cy + uy * 62, t = h.op[p] + h.c, w = 16 + t.length * 12;
+        gW.append(sv('line', { x1: cx - ux * 97, y1: cy - uy * 97, x2: cx + ux * 86, y2: cy + uy * 86, stroke: col, 'stroke-width': 7, 'stroke-linecap': 'round' }), sv('rect', { x: lx - w / 2, y: ly - 15, width: w, height: 30, rx: 15, fill: '#fff', stroke: col, 'stroke-width': 3 }), cellText(lx, ly, t, 19, '#212529'));
+        gA.append(sv('polygon', { points: [[tx, ty], [tx - ux * 22 - uy * 13, ty - uy * 22 + ux * 13], [tx - ux * 22 + uy * 13, ty - uy * 22 - ux * 13]].map(q => q.join(',')).join(' '), fill: col, stroke: '#fff', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+      } });
+      svg.append(gS, gA);
+    };
     const drawn = new Set(); window.__dbg = { B };
     B.H.forEach(h => {
       const cx = h.p[0] * Ap - x0, cy = h.p[1] * Ap - y0;
@@ -83,7 +94,7 @@ register({
       for (let i = 0; i < 6; i++) {
         const s = h.side[i], sx = cx + Ap * Math.cos(i * Math.PI / 3), sy = cy + Ap * Math.sin(i * Math.PI / 3), p = i % 3, other = h.side[(i + 3) % 6];
         gL.append(sv('line', { x1: cx, y1: cy, x2: sx, y2: sy, stroke: PAL[(p * 4 + 4) % PAL.length], 'stroke-width': 7, 'stroke-linecap': 'round', 'stroke-opacity': .55 }));
-        if (s.blank && !other.blank) { const mx = cx + Ap * 0.52 * Math.cos(i * Math.PI / 3), my = cy + Ap * 0.52 * Math.sin(i * Math.PI / 3); gS.append(sv('circle', { cx: mx, cy: my, r: 17, fill: '#fff3bf', stroke: '#e67700', 'stroke-width': 3 }), cellText(mx, my, B.sign(h, p, i >= 3), 24, '#e67700')); }
+        if (s.blank && !other.blank) { const mx = cx + Ap * 0.52 * Math.cos(i * Math.PI / 3), my = cy + Ap * 0.52 * Math.sin(i * Math.PI / 3); const bd = sv('g', { class: 'hsg' }, sv('circle', { cx: mx, cy: my, r: 17, fill: '#fff3bf', stroke: '#e67700', 'stroke-width': 3 }), cellText(mx, my, B.sign(h, p, i >= 3), 24, '#e67700')); gS.append(bd); }
         if (drawn.has(s)) continue; drawn.add(s);
         if (s.blank) blankNum(ctx, gS, sx, sy, { ans: s.v, r: 32, ok: tick }); else gS.append(sv('circle', { cx: sx, cy: sy, r: 32, fill: '#e6fcf5', stroke: '#0ca678', 'stroke-width': 4 }), cellText(sx, sy, s.v, s.v > 99 ? 24 : 30));
       }

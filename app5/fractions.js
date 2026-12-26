@@ -77,7 +77,7 @@ register({
 register({
   id: 'f_cmp', name: 'Compare', icon: 'f_cmp', group: 'Fractions', sub: 'fractions', levels: flevels('Different bottoms, no pictures'),
   start(ctx) {
-    const lv = flv(ctx), dens = lv < 2 ? [2, 3, 4, 5, 6, 8] : DEN[lv], prs = [], NP = PHONE ? 4 : 6, cols = PHONE ? 1 : 2, pics = lv < 4; ctx.goal(NP);
+    const lv = flv(ctx), dens = DEN[lv], prs = [], NP = PHONE ? 4 : 6, cols = PHONE ? 1 : 2, pics = lv < 4; ctx.goal(NP);
     while (prs.length < NP) {
       let a, b;
       if (lv === 0) { const d = pick(dens); if (Math.random() < 0.5) { a = [1, d]; b = [1, pick(dens.filter(x => x !== d))]; } else { a = [RI(1, d - 1), d]; b = [RI(1, d - 1), d]; } }
@@ -140,21 +140,24 @@ register({
     show();
   }
 });
+// level names say what is really on the board: adding needs at least thirds, and a board needs more than thirds and quarters to be worth playing
+const FTRIL = ['Thirds to eighths', 'Up to tenths', 'Up to twelfths', 'Twelfths, five triangles', 'Different bottoms'];
 register({
-  id: 'f_tri', name: 'Fraction triangles', icon: 'f_tri', group: 'Fractions', sub: 'fractions', levels: flevels('Different bottoms'),
+  id: 'f_tri', name: 'Fraction triangles', icon: 'f_tri', group: 'Fractions', sub: 'fractions', levels: { 1: FTRIL, 2: FTRIL.slice(1) },
   start(ctx) {
     const lv = flv(ctx), dens = DEN[Math.min(lv + 1, 3)].filter(d => d >= 3), mixed = lv >= 4, ok3 = v => fadd(v[0], v[1], v[2]) || fadd(v[0], v[2], v[1]) || fadd(v[1], v[2], v[0]);
-    const L = plantLattice(PHONE ? 4 : 6, PHONE ? 6 : 4, 4, () => { const d = pick(dens), s = RI(2, d - 1), a = RI(1, s - 1); return mixed ? [reduce([a, d]), reduce([s - a, d]), [s, d]] : [[a, d], [s - a, d], [s, d]]; }, () => { const d = pick(dens), f = [RI(1, d - 1), d]; return mixed && Math.random() < .5 ? reduce(f) : f; }, ok3);
+    const L = plantLattice(PHONE ? 4 : 6, PHONE ? 6 : 4, lv === 3 ? 5 : 4, () => { const d = pick(dens), s = RI(2, d - 1), a = RI(1, s - 1); return mixed ? [reduce([a, d]), reduce([s - a, d]), [s, d]] : [[a, d], [s - a, d], [s, d]]; }, () => { const d = pick(dens), f = [RI(1, d - 1), d]; return mixed && Math.random() < .5 ? reduce(f) : f; }, ok3);
     if (!L) return ctx.restart();
     triangleUI(ctx, L, (x, y, v) => fracG(x, y, v[0], v[1], 28), 'fractions where two add up to the third');
   }
 });
+const FEQL = ['Halves, thirds and quarters', 'With fifths and sixths', 'More fifths and sixths', 'Bigger numbers', 'No pictures'];
 register({
-  id: 'f_equal', name: 'Find equals', icon: 'f_equal', group: 'Fractions', sub: 'fractions', levels: flevels('No pictures'),
+  id: 'f_equal', name: 'Find equals', icon: 'f_equal', group: 'Fractions', sub: 'fractions', levels: { 1: FEQL, 2: FEQL.slice(1) },
   start(ctx) {
     const lv = flv(ctx), pics = lv < 4, base = [[1, 2], [1, 3], [2, 3], [1, 4], [3, 4]].concat(lv ? [[1, 5], [2, 5], [3, 5], [1, 6], [5, 6]] : []).concat(lv >= 2 ? [[4, 5], [3, 6]] : []); ctx.goal(5);
     let Lf, Rt, order;
-    do { Lf = sample(base, 5); Rt = Lf.map(([n, d]) => { const m = pick([2, 3, 4].filter(m => d * m <= 12)); return [n * m, d * m]; }); order = shuffle([0, 1, 2, 3, 4]); } while (order.some((o, i) => o === i));
+    do { Lf = sample(base, 5); Rt = Lf.map(([n, d]) => { const m = pick((lv >= 3 ? [3, 4, 5, 6] : [2, 3, 4]).filter(m => d * m <= (lv >= 3 ? 24 : 12))); return [n * m, d * m]; }); order = shuffle([0, 1, 2, 3, 4]); } while (order.some((o, i) => o === i));
     const W = PHONE ? 640 : 1000, Hh = 640, svg = board(ctx, W, Hh), gL = sv('g'); svg.append(gL);
     const CL = PHONE ? 160 : 230, CR = PHONE ? 480 : 770, HW = PHONE ? 150 : 215, BW = PHONE ? 150 : 250, BO = PHONE ? 60 : 70, FO = PHONE ? 105 : 150;
     const y = i => 80 + i * 120, left = [], right = [], COL = '#74c0fc'; let sel = -1, found = 0, drag = null;

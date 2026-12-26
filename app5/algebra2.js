@@ -244,14 +244,17 @@ register({
       const svg = sv('svg', { viewBox: '0 60 800 280', style: 'width:100%;max-height:36vh' }), eq = el('div', { class: 'eq', style: 'justify-content:center;display:flex' }), row = el('div', { class: 'row', style: 'justify-content:center;margin-top:12px' });
       const side = s => (s.x ? (s.x > 1 ? s.x : '') + 'x' : '') + (s.x && s.n ? ' + ' : '') + (s.n || !s.x ? s.n : '');
       const items = s => Array(Math.min(3, s.x)).fill(B_('x')).concat(s.n ? [W_(s.n)] : []);
-      const act = (label, id, f) => el('button', { class: 'pill b', 'data-act': id, onclick: () => { const r = f(); if (!r) { shakeEl(svg); ctx.miss(); return toast('That would not keep it level. Try another move.', false); } draw(); } }, label);
+      // A move that changes the numbers is worked out by the child: the picture only moves on once they say what is left.
+      // So the last thing they type is the weight of the box, and nothing is asked twice.
+      const ask = (label, ans, then) => { row.innerHTML = ''; window.__ans = ans; const b = el('span', { class: 'bx in', id: 'ansBox' }, '?'); b.onclick = async () => { const v = await askInput('num', '', 3); if (v == null || v === '') return; if (+v === ans) { then(); draw(); } else { b.textContent = v; b.className = 'bx in bad'; shakeEl(b); toast('Not that one. Try again!', false); done(false); setTimeout(() => { if (b.isConnected) { b.textContent = '?'; b.className = 'bx in'; } }, 1100); } }; row.append(el('div', { class: 'eq', style: 'margin:0;justify-content:center;display:flex' }, el('span', {}, label), b)); };
+      const act = (label, id, f) => el('button', { class: 'pill b', 'data-act': id, onclick: f }, label);
       function draw() {
         svg.innerHTML = ''; SC.balance(svg, items(L), items(R)); eq.innerHTML = ''; eq.append(eqNode(side(L).replace(/(\d*)x/, '$1x') + ' = ' + side(R))); row.innerHTML = '';
-        if (L.x === 1 && !L.n && !R.x) { row.append(el('b', { class: 'big' }, 'The box is alone!')); return numAsk(page, '{x} =', x, done); }
-        if (L.n && R.n >= L.n) row.append(act(`Take ${L.n} from both sides`, 'n', () => { R.n -= L.n; L.n = 0; return true; }));
-        if (L.x && R.x) row.append(act('Take one x from both sides', 'x', () => { L.x--; R.x--; return true; }));
-        if (L.x > 1 && !L.n && !R.x) row.append(act(`Share both sides into ${L.x} equal piles`, 'd', () => { R.n /= L.x; L.x = 1; return true; }));
-        row.append(act('Take 1 from the left only', 'bad', () => false));
+        if (L.x === 1 && !L.n && !R.x) { row.append(el('b', { class: 'big', style: 'color:#2b8a3e' }, `The box is alone. It weighs ${x}!`)); return done(true); }
+        if (L.n && R.n >= L.n) row.append(act(`Take ${L.n} from both sides`, 'n', () => ask(`Take ${L.n} from both sides. On the right, ${R.n} − ${L.n} =`, R.n - L.n, () => { R.n -= L.n; L.n = 0; })));
+        if (L.x && R.x) row.append(act('Take one x from both sides', 'x', () => { L.x--; R.x--; draw(); }));
+        if (L.x > 1 && !L.n && !R.x) row.append(act(`Share both sides into ${L.x} equal piles`, 'd', () => ask(`${L.x} boxes weigh ${R.n}. One box weighs`, R.n / L.x, () => { R.n /= L.x; L.x = 1; })));
+        row.append(act('Take 1 from the left only', 'bad', () => { shakeEl(svg); ctx.miss(); toast('That would not keep it level. Try another move.', false); }));
       }
       page.append(el('h2', { class: 'bigq' }, 'Get the box alone. Keep the balance level.'), svg, eq, row); window.__ans = x; draw();
     });

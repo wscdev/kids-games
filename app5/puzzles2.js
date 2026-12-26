@@ -9,21 +9,29 @@ function latinCount(n, given, okCell, limit = 2) {
   })(0);
   return count;
 }
-function latinPlay(ctx, n, sol, given, gap, decorate, text) {
-  const S = Math.floor((900 - gap * (n - 1)) / n), P = 20, W = n * S + (n - 1) * gap + 2 * P, { svg, bar } = pframe(ctx, W, W), cells = [], X = c => P + c * (S + gap), blanks = given.flat().filter(v => !v).length, per = Math.max(1, Math.ceil(blanks / 6)); let sel = -1, filled = 0; ctx.goal(Math.ceil(blanks / per));
-  const show = () => ctx.status(`${filled} of ${blanks} filled.  ${text}`); window.__dbg = { sol, given, n };
+// The child fills squares freely and can change them. Nothing is judged until they press Check, and Check says which rule is broken and where.
+// rules(g) gives the game's own broken clues as [{ cells: [[r, c]...], msg }]; rows and columns are checked here.
+function latinPlay(ctx, n, sol, given, gap, decorate, text, rules) {
+  const S = Math.floor((900 - gap * (n - 1)) / n), P = 20, W = n * S + (n - 1) * gap + 2 * P, { svg, bar } = pframe(ctx, W, W), cells = [], X = c => P + c * (S + gap), blanks = given.flat().filter(v => !v).length, per = Math.max(1, Math.ceil(blanks / 6)); let sel = -1, over = false, red = new Set(); ctx.goal(Math.ceil(blanks / per));
+  const count = () => cells.filter(q => q.blank && q.v).length, show = () => ctx.status(`${count()} of ${blanks} filled.  ${text}`); window.__dbg = { sol, given, n };
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
     const blank = !given[r][c], rc = sv('rect', { x: X(c), y: X(r), width: S, height: S, rx: gap ? 14 : 0, fill: blank ? '#fff' : '#f1f3f5', stroke: '#adb5bd', 'stroke-width': gap ? 4 : 2 }), t = cellText(X(c) + S / 2, X(r) + S / 2 + (gap ? 0 : S * 0.06), blank ? '' : given[r][c], S * 0.5), q = { r, c, rc, t, blank, v: given[r][c] }, gg = sv('g', {}, rc, t); svg.append(gg); cells.push(q);
-    if (blank) tap(gg, () => { if (q.v) return; sel = r * n + c; paint(); });
+    if (blank) { t.setAttribute('fill', '#1864ab'); tap(gg, () => { if (over) return; sel = r * n + c; paint(); }); }
   }
   decorate(svg, { S, X, P, n });
-  const paint = () => cells.forEach((q, i) => q.rc.setAttribute('fill', i === sel ? '#ffec99' : q.blank ? (q.v ? '#d3f9d8' : '#fff') : '#f1f3f5'));
-  for (let v = 1; v <= n; v++) bar.append(el('button', { class: 'key', 'data-d': v, style: 'width:58px', onclick: () => {
-    if (sel < 0) return toast('Tap an empty square first.', false); const q = cells[sel];
-    if (sol[q.r][q.c] === v) { q.v = v; q.t.textContent = v; q.t.setAttribute('fill', '#2b8a3e'); filled++; sel = -1; paint(); if (filled % per === 0 || filled === blanks) ctx.earn(1); show(); if (filled === blanks) ctx.win('Solved!'); }
-    else { const inRow = cells.some(o => o.r === q.r && o.v === v), inCol = cells.some(o => o.c === q.c && o.v === v); ctx.miss(); shakeEl(svg); toast(inRow || inCol ? `There is already a ${v} in this ${inRow ? 'row' : 'column'}.` : `Not ${v}. It fits this row and column so far, but another clue rules it out. Start with a square you are sure of.`, false); }
-  } }, String(v)));
-  show();
+  const paint = () => cells.forEach((q, i) => q.rc.setAttribute('fill', i === sel ? '#ffec99' : red.has(i) ? '#ffc9c9' : q.blank ? (over ? '#d3f9d8' : '#fff') : '#f1f3f5'));
+  const put = v => { if (over) return; if (sel < 0) return toast('Tap a square first.', false); const q = cells[sel]; q.v = v; q.t.textContent = v || ''; red = new Set(); paint(); show(); };
+  const check = () => {
+    if (over) return; const g = Array.from({ length: n }, (_, r) => cells.slice(r * n, r * n + n).map(q => q.v || 0)), bad = [];
+    for (let i = 0; i < n; i++) for (let v = 1; v <= n; v++) { const inRow = [], inCol = []; for (let k = 0; k < n; k++) { if (g[i][k] === v) inRow.push([i, k]); if (g[k][i] === v) inCol.push([k, i]); } if (inRow.length > 1) bad.push({ cells: inRow, msg: `Row ${i + 1} has ${v} more than once.` }); if (inCol.length > 1) bad.push({ cells: inCol, msg: `Column ${i + 1} has ${v} more than once.` }); }
+    (rules ? rules(g) : []).forEach(b => bad.push(b));
+    if (bad.length) { red = new Set(); bad.forEach(b => b.cells.forEach(([r, c]) => red.add(r * n + c))); sel = -1; paint(); ctx.miss(); shakeEl(svg); return toast(bad[0].msg + (bad.length > 1 ? ` (${bad.length - 1} more marked in red.)` : ''), false); }
+    if (count() < blanks) return toast('No mistakes so far. Keep going!');
+    over = true; sel = -1; cells.forEach(q => { if (q.blank) q.t.setAttribute('fill', '#2b8a3e'); }); paint(); for (let k = 0; k < Math.ceil(blanks / per); k++) ctx.earn(1); show(); ctx.win('Solved!');
+  };
+  for (let v = 1; v <= n; v++) bar.append(el('button', { class: 'key', 'data-d': v, style: 'width:58px', onclick: () => put(v) }, String(v)));
+  bar.append(el('button', { class: 'key', 'data-d': 'x', style: 'width:58px', onclick: () => put(0) }, '⌫'), el('button', { class: 'pill g', id: 'gridCheck', style: 'font-size:20px;padding:10px 18px;margin-left:8px', onclick: check }, '✓ Check'));
+  ctx.setCheck(check); show();
 }
 // ================= Cage sums
 register({
@@ -47,7 +55,8 @@ register({
       let d = ''; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { const x = G.X(c), y = G.X(r), id = cage[r][c]; if (r === 0 || cage[r - 1][c] !== id) d += `M${x} ${y}H${x + G.S}`; if (c === 0 || cage[r][c - 1] !== id) d += `M${x} ${y}V${y + G.S}`; if (r === n - 1) d += `M${x} ${y + G.S}H${x + G.S}`; if (c === n - 1) d += `M${x + G.S} ${y}V${y + G.S}`; }
       svg.append(sv('path', { d, stroke: '#343a40', 'stroke-width': 8, 'stroke-linecap': 'round', fill: 'none' }));
       cages.forEach(cg => { const [r, c] = cg.cells.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1])[0]; svg.append(sv('text', { x: G.X(c) + 12, y: G.X(r) + G.S * 0.24, 'font-size': G.S * 0.2, 'font-weight': 800, fill: '#5f3dc4', text: cg.target + cg.op })); });
-    }, `Use 1 to ${n} once in every row and column. The numbers inside each thick outline must make its small number.`);
+    }, `Use 1 to ${n} once in every row and column. The numbers inside each thick outline must make its small number. Press Check when you are ready.`,
+      g => cages.map(cg => { const vs = cg.cells.map(([a, b]) => g[a][b]); if (!vs.every(Boolean)) return null; const acc = cg.op === '×' ? vs.reduce((p, v) => p * v, 1) : vs.reduce((p, v) => p + v, 0); return acc === cg.target ? null : { cells: cg.cells, msg: cg.cells.length === 1 ? `The box marked ${cg.target} must be ${cg.target}.` : `The ${cg.target}${cg.op} box makes ${acc}, not ${cg.target}.` }; }).filter(Boolean));
   }
 });
 // ================= Bigger-or-smaller squares
@@ -63,7 +72,8 @@ register({
     latinPlay(ctx, n, sol, given, Math.floor(260 / n), (svg, G) => ineq.filter(q => q.on).forEach(q => {
       const horiz = q.a[0] === q.b[0], less = sol[q.a[0]][q.a[1]] < sol[q.b[0]][q.b[1]], x = horiz ? G.X(q.a[1]) + G.S + (G.X(1) - G.X(0) - G.S) / 2 : G.X(q.a[1]) + G.S / 2, y = horiz ? G.X(q.a[0]) + G.S / 2 : G.X(q.a[0]) + G.S + (G.X(1) - G.X(0) - G.S) / 2;
       const t = cellText(x, y, less ? '<' : '>', (G.X(1) - G.X(0) - G.S) * 1.1, '#e8590c'); if (!horiz) t.setAttribute('transform', `rotate(90 ${x} ${y})`); svg.append(t);
-    }), `Use 1 to ${n} once in every row and column. The signs show which neighbour is bigger.`);
+    }), `Use 1 to ${n} once in every row and column. The signs show which neighbour is bigger. Press Check when you are ready.`,
+      g => ineq.filter(q => q.on).map(q => { const x = g[q.a[0]][q.a[1]], y = g[q.b[0]][q.b[1]], less = sol[q.a[0]][q.a[1]] < sol[q.b[0]][q.b[1]]; return !x || !y || (x < y) === less ? null : { cells: [q.a, q.b], msg: `${x} is not ${less ? 'smaller' : 'bigger'} than ${y}.` }; }).filter(Boolean));
   }
 });
 // ================= Cross sums
@@ -89,17 +99,28 @@ register({
     if (!sol) return ctx.restart();
     const todo = W.filter(k => !given[k]).length;
     const S = Math.floor(880 / Math.max(R, C)), P = 20, { svg, bar } = pframe(ctx, C * S + 2 * P, R * S + 2 * P), cells = {}; let sel = -1, filled = 0; ctx.goal(todo); window.__dbg = { sol, W, given };
-    const show = () => ctx.status(`${filled} of ${todo} filled.  Each run of white squares must add up to its clue. No number twice in a run.`);
+    const show = () => ctx.status(`${filled} of ${todo} filled.  Each run of white squares must add up to its clue. No number twice in a run. Press Check when you are ready.`);
     for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
       const x = P + c * S, y = P + r * S, k = r * C + c;
-      if (white(r, c)) { const rc = sv('rect', { x, y, width: S, height: S, fill: given[k] ? '#f1f3f5' : '#fff', stroke: '#343a40', 'stroke-width': 3 }), t = cellText(x + S / 2, y + S / 2, given[k] ? sol[k] : '', S * 0.5), gg = sv('g', {}, rc, t); svg.append(gg); cells[k] = { rc, t, v: given[k] ? sol[k] : 0, given: given[k] }; tap(gg, () => { if (cells[k].v) return; sel = k; paint(); }); }
+      if (white(r, c)) { const rc = sv('rect', { x, y, width: S, height: S, fill: given[k] ? '#f1f3f5' : '#fff', stroke: '#343a40', 'stroke-width': 3 }), t = cellText(x + S / 2, y + S / 2, given[k] ? sol[k] : '', S * 0.5), gg = sv('g', {}, rc, t); svg.append(gg); cells[k] = { rc, t, v: given[k] ? sol[k] : 0, given: given[k] }; if (!given[k]) { t.setAttribute('fill', '#1864ab'); tap(gg, () => { if (over) return; sel = k; paint(); }); } }
       else { svg.append(sv('rect', { x, y, width: S, height: S, fill: '#343a40', stroke: '#343a40', 'stroke-width': 3 })); const a = runs.find(u => u.at[0] === r && u.at[1] === c && u.dir === 'a'), d = runs.find(u => u.at[0] === r && u.at[1] === c && u.dir === 'd'); if (a || d) svg.append(sv('line', { x1: x, y1: y, x2: x + S, y2: y + S, stroke: '#adb5bd', 'stroke-width': 3 })); if (a) svg.append(cellText(x + S * 0.7, y + S * 0.3, a.sum, S * 0.26, '#fff')); if (d) svg.append(cellText(x + S * 0.3, y + S * 0.72, d.sum, S * 0.26, '#fff')); }
     }
-    const paint = () => W.forEach(k => cells[k].rc.setAttribute('fill', k === sel ? '#ffec99' : cells[k].given ? '#f1f3f5' : cells[k].v ? '#d3f9d8' : '#fff'));
-    for (let v = 1; v <= 9; v++) bar.append(el('button', { class: 'key', 'data-d': v, style: 'width:' + (PHONE ? 34 : 58) + 'px', onclick: () => {
-      if (sel < 0) return toast('Tap a white square first.', false); const q = cells[sel];
-      if (sol[sel] === v) { q.v = v; q.t.textContent = v; q.t.setAttribute('fill', '#2b8a3e'); filled++; sel = -1; paint(); ctx.earn(1); show(); if (filled === todo) ctx.win('Solved!'); } else { ctx.miss(); shakeEl(svg); toast('That does not fit both clues. Try again.', false); }
-    } }, String(v)));
+    // free entry: nothing is judged until Check, and Check says which run is wrong and why
+    let over = false, red = new Set();
+    const paint = () => W.forEach(k => cells[k].rc.setAttribute('fill', k === sel ? '#ffec99' : red.has(k) ? '#ffc9c9' : cells[k].given ? '#f1f3f5' : over ? '#d3f9d8' : '#fff'));
+    const put = v => { if (over) return; if (sel < 0) return toast('Tap a white square first.', false); const q = cells[sel]; q.v = v; q.t.textContent = v || ''; red = new Set(); filled = W.filter(k => !cells[k].given && cells[k].v).length; paint(); show(); };
+    const check = () => {
+      if (over) return; const bad = [];
+      runs.forEach(u => { const vs = u.cells.map(k => cells[k].v), where = u.dir === 'a' ? 'across' : 'down', dup = vs.find((v, i) => v && vs.indexOf(v) !== i), s = vs.reduce((p, v) => p + v, 0);
+        if (dup) bad.push({ cells: u.cells.filter(k => cells[k].v === dup), msg: `The run of ${u.sum} ${where} has ${dup} twice.` });
+        else if (vs.every(Boolean) && s !== u.sum) bad.push({ cells: u.cells, msg: `The run of ${u.sum} ${where} adds up to ${s}.` });
+        else if (s >= u.sum && !vs.every(Boolean)) bad.push({ cells: u.cells.filter(k => cells[k].v), msg: `The run of ${u.sum} ${where} is already at ${s} with squares still empty.` }); });
+      if (bad.length) { red = new Set(); bad.forEach(b => b.cells.forEach(k => red.add(k))); sel = -1; paint(); ctx.miss(); shakeEl(svg); return toast(bad[0].msg + (bad.length > 1 ? ' (More are marked in red.)' : ''), false); }
+      if (filled < todo) return toast('No mistakes so far. Keep going!');
+      over = true; sel = -1; W.forEach(k => { if (!cells[k].given) cells[k].t.setAttribute('fill', '#2b8a3e'); }); paint(); for (let k = 0; k < todo; k++) ctx.earn(1); show(); ctx.win('Solved!');
+    };
+    const kw = 'width:' + (PHONE ? 30 : 58) + 'px'; for (let v = 1; v <= 9; v++) bar.append(el('button', { class: 'key', 'data-d': v, style: kw, onclick: () => put(v) }, String(v)));
+    bar.append(el('button', { class: 'key', 'data-d': 'x', style: kw, onclick: () => put(0) }, '⌫'), el('button', { class: 'pill g', id: 'gridCheck', style: 'font-size:20px;padding:10px 18px;margin-left:8px', onclick: check }, '✓ Check')); ctx.setCheck(check);
     show();
   }
 });

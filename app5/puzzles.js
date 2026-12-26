@@ -152,19 +152,26 @@ register({
 function sudokuPlay(ctx, n) {
   const { bh, bw, g: sol } = sudokuGrid(n), cur = sol.map(r => r.slice()), target = n === 4 ? 8 : n === 6 ? 18 : PHONE ? 36 : 42; let removed = 0;
   for (const k of shuffle([...Array(n * n).keys()])) { if (removed >= target) break; const r = Math.floor(k / n), c = k % n, v = cur[r][c]; cur[r][c] = 0; if (sudokuCount(cur.map(x => x.slice()), n, bh, bw, 2) === 1) removed++; else cur[r][c] = v; }
-  const S = 900 / n, P = 14, { svg, bar } = pframe(ctx, 900 + 2 * P, 900 + 2 * P), cells = [], per = Math.ceil(removed / 6); let sel = -1, filled = 0; ctx.goal(Math.ceil(removed / per)); window.__dbg = { sol, cur, n };
-  const show = () => ctx.status(`${filled} of ${removed} filled.  Tap a square, then tap a number. Each row, column and box holds every number once.`);
+  const S = 900 / n, P = 14, { svg, bar } = pframe(ctx, 900 + 2 * P, 900 + 2 * P), cells = [], per = Math.ceil(removed / 6); let sel = -1, over = false, red = new Set(); ctx.goal(Math.ceil(removed / per)); window.__dbg = { sol, cur, n };
+  const count = () => cells.filter(q => q.blank && cur[q.r][q.c]).length, show = () => ctx.status(`${count()} of ${removed} filled.  Tap a square, then tap a number. Each row, column and box holds every number once. Press Check when you are ready.`);
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
     const x = P + c * S, y = P + r * S, blank = !cur[r][c], rc = sv('rect', { x, y, width: S, height: S, fill: blank ? '#fff' : '#f1f3f5', stroke: '#adb5bd', 'stroke-width': 2 }), t = cellText(x + S / 2, y + S / 2, blank ? '' : cur[r][c], S * 0.56, '#343a40'), cell = { r, c, rc, t, blank }, gg = sv('g', {}, rc, t); svg.append(gg); cells.push(cell);
-    if (blank) tap(gg, () => { if (cur[r][c]) return; sel = r * n + c; paint(); });
+    if (blank) { t.setAttribute('fill', '#1864ab'); tap(gg, () => { if (over) return; sel = r * n + c; paint(); }); }
   }
   let d = ''; for (let k = 0; k <= n; k++) { if (k % bh === 0) d += `M${P} ${P + k * S}H${P + 900}`; if (k % bw === 0) d += `M${P + k * S} ${P}V${P + 900}`; } svg.append(sv('path', { d, stroke: '#343a40', 'stroke-width': 6, 'stroke-linecap': 'round', fill: 'none' }));
-  const paint = () => cells.forEach((q, i) => q.rc.setAttribute('fill', i === sel ? '#ffec99' : q.blank ? (cur[q.r][q.c] ? '#d3f9d8' : '#fff') : '#f1f3f5'));
-  for (let v = 1; v <= n; v++) bar.append(el('button', { class: 'key', 'data-d': v, style: 'width:' + (PHONE ? 34 : 58) + 'px', onclick: () => {
-    if (sel < 0) return toast('Tap an empty square first.', false); const q = cells[sel];
-    if (sol[q.r][q.c] === v) { cur[q.r][q.c] = v; q.t.textContent = v; q.t.setAttribute('fill', '#2b8a3e'); filled++; sel = -1; paint(); if (filled % per === 0 || filled === removed) ctx.earn(1); show(); if (filled === removed) ctx.win('Solved!'); }
-    else { ctx.miss(); shakeEl(svg); toast(v + ' is already in that row, column or box. Look again.', false); }
-  } }, String(v)));
+  // free entry: nothing is judged until Check, and Check says which row, column or box has a number twice
+  const paint = () => cells.forEach((q, i) => q.rc.setAttribute('fill', i === sel ? '#ffec99' : red.has(i) ? '#ffc9c9' : q.blank ? (over ? '#d3f9d8' : '#fff') : '#f1f3f5'));
+  const put = v => { if (over) return; if (sel < 0) return toast('Tap an empty square first.', false); const q = cells[sel]; cur[q.r][q.c] = v; q.t.textContent = v || ''; red = new Set(); paint(); show(); };
+  const check = () => {
+    if (over) return; const bad = [], group = (name, list) => { for (let v = 1; v <= n; v++) { const hit = list.filter(([r, c]) => cur[r][c] === v); if (hit.length > 1) bad.push({ cells: hit, msg: `${name} has ${v} more than once.` }); } };
+    for (let i = 0; i < n; i++) { group('Row ' + (i + 1), [...Array(n).keys()].map(k => [i, k])); group('Column ' + (i + 1), [...Array(n).keys()].map(k => [k, i])); }
+    for (let r0 = 0; r0 < n; r0 += bh) for (let c0 = 0; c0 < n; c0 += bw) { const list = []; for (let a = 0; a < bh; a++) for (let b = 0; b < bw; b++) list.push([r0 + a, c0 + b]); group('One box', list); }
+    if (bad.length) { red = new Set(); bad.forEach(b => b.cells.forEach(([r, c]) => red.add(r * n + c))); sel = -1; paint(); ctx.miss(); shakeEl(svg); return toast(bad[0].msg + (bad.length > 1 ? ' (More are marked in red.)' : ''), false); }
+    if (count() < removed) return toast('No mistakes so far. Keep going!');
+    over = true; sel = -1; cells.forEach(q => { if (q.blank) q.t.setAttribute('fill', '#2b8a3e'); }); paint(); for (let k = 0; k < Math.ceil(removed / per); k++) ctx.earn(1); show(); ctx.win('Solved!');
+  };
+  const kw = 'width:' + (PHONE ? 34 : 58) + 'px'; for (let v = 1; v <= n; v++) bar.append(el('button', { class: 'key', 'data-d': v, style: kw, onclick: () => put(v) }, String(v)));
+  bar.append(el('button', { class: 'key', 'data-d': 'x', style: kw, onclick: () => put(0) }, '⌫'), el('button', { class: 'pill g', id: 'gridCheck', style: 'font-size:20px;padding:10px 18px;margin-left:8px', onclick: check }, '✓ Check')); ctx.setCheck(check);
   show();
 }
 

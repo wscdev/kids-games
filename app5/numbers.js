@@ -244,6 +244,8 @@ function rowsBoard(ctx, kind) {
   }
   window.__dbg = { probs }; ctx.status(`0 of ${N} done.`);
 }
+// found equations: a strong fill with a darker edge of the same colour, so the shape stands out on the board in day and night mode
+const EQCOL = [['#ffd43b', '#e67700'], ['#74c0fc', '#1864ab'], ['#8ce99a', '#2b8a3e'], ['#ffa8a8', '#c92a2a'], ['#d0bfff', '#5f3dc4'], ['#ffc078', '#d9480f'], ['#66d9e8', '#0b7285'], ['#faa2c1', '#a61e4d']];
 register({
   id: 'eq', name: 'Equation Search', icon: 'eq_search', group: 'Numbers', bands: [1, 2], levels: { 1: EQL[1].map(x => x.n), 2: EQL[2].map(x => x.n) },
   start(ctx) {
@@ -252,28 +254,35 @@ register({
     const G = genEquations(n, { per, sum: c.sum, mul: c.mul, big: c.big }); if (!G) return ctx.restart();
     const S = 104, P = 62, W = (n - 1) * S + 2 * P, svg = board(ctx, W, W), xy = k => [P + (k % n) * S, P + Math.floor(k / n) * S];
     const gHi = sv('g'), gN = sv('g'), gC = sv('g'); svg.append(gHi, gN, gC);
-    const circ = {}, ck = (a, b) => Math.min(a, b) + '|' + Math.max(a, b), signs = Object.keys(per), paidEq = new Set(), seenBad = new Set();
+    const circ = {}, ck = (a, b) => Math.min(a, b) + '|' + Math.max(a, b), signs = Object.keys(per), seenBad = new Set();
     for (let k = 0; k < n * n; k++) { const [x, y] = xy(k); gN.append(sv('text', { x, y: y + 12, 'text-anchor': 'middle', 'font-size': G.val[k] > 99 ? 28 : 34, 'font-weight': 800, fill: '#343a40', text: G.val[k] })); }
     function addCircle(a, b) {
       const [x1, y1] = xy(a), [x2, y2] = xy(b), x = (x1 + x2) / 2, y = (y1 + y2) / 2;
       const c = sv('circle', { cx: x, cy: y, r: 21, fill: '#fff', stroke: '#adb5bd', 'stroke-width': 2.5 }), t = sv('text', { x, y: y + 10, 'text-anchor': 'middle', 'font-size': 30, 'font-weight': 800, fill: '#5f3dc4' });
       const o = { v: '', c, t }; circ[ck(a, b)] = o; const g = sv('g', {}, sv('circle', { cx: x, cy: y, r: 30, fill: 'transparent' }), c, t); gC.append(g);
-      tap(g, async () => { const v = await askInput('sign', o.v); if (v == null) return; o.v = v; t.textContent = v; c.setAttribute('fill', v ? '#f3f0ff' : '#fff'); c.setAttribute('stroke', v ? '#7048e8' : '#adb5bd'); });
+      tap(g, async () => { if (o.lock || won) return; const v = await askInput('sign', o.v); if (v == null) return; o.v = v; plain(o); judge(); });
     }
     for (let k = 0; k < n * n; k++) { if (k % n < n - 1) addCircle(k, k + 1); if (k + n < n * n) addCircle(k, k + n); }
-    const total = G.planted.length, show = f => ctx.status(`Found ${f} of ${total}.  Tap a circle and write ${signs.join(', ')} or =.  Read across or down.  Then press Check.`); ctx.goal(total);
-    ctx.setCheck(() => {
-      gHi.innerHTML = ''; const good = new Set(); let found = 0;
+    const total = G.planted.length, done = new Set(); let won = false; ctx.goal(total);
+    const show = () => ctx.status(`Found ${done.size} of ${total}.  Tap a circle and write ${signs.join(', ')} or =.  Read across or down.  An equation is checked as soon as you write its = sign.`);
+    const paintC = (o, fill, stroke, ink) => { o.t.textContent = o.v; o.c.setAttribute('fill', fill); o.c.setAttribute('stroke', stroke); o.c.setAttribute('stroke-width', stroke === '#adb5bd' ? 2.5 : 4); o.t.setAttribute('fill', ink); };
+    const plain = o => paintC(o, o.v ? '#f3f0ff' : '#fff', o.v ? '#7048e8' : '#adb5bd', '#5f3dc4');
+    // every equation that now has both a sign and an = is judged on the spot: right ones are locked in and paid, wrong ones turn red
+    function judge() {
+      const bad = new Set(); let fresh = 0;
       for (const [s, m, e] of G.DP) {
-        const c1 = circ[ck(s, m)], c2 = circ[ck(m, e)]; if (!OPS[c1.v] || c2.v !== '=') continue;
-        if (OPS[c1.v](G.val[s], G.val[m]) === G.val[e]) { good.add(c1); good.add(c2); found++; const id = s + '|' + m + '|' + e; if (!paidEq.has(id)) { paidEq.add(id); ctx.earn(1); } gHi.append(sv('polyline', { class: 'fade', points: [s, m, e].map(k => xy(k).join(',')).join(' '), fill: 'none', stroke: PAL[found % PAL.length], 'stroke-width': 58, 'stroke-opacity': .32, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })); }
+        const c1 = circ[ck(s, m)], c2 = circ[ck(m, e)], id = s + '|' + m + '|' + e; if (done.has(id) || !OPS[c1.v] || c2.v !== '=') continue;
+        if (OPS[c1.v](G.val[s], G.val[m]) === G.val[e]) {
+          done.add(id); fresh++; const col = EQCOL[(done.size - 1) % EQCOL.length], pts = [s, m, e].map(k => xy(k).join(',')).join(' ');
+          gHi.append(sv('polyline', { points: pts, fill: 'none', stroke: col[1], 'stroke-width': 70, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }), sv('polyline', { class: 'fade', points: pts, fill: 'none', stroke: col[0], 'stroke-width': 60, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+          [c1, c2].forEach(o => { o.lock = true; paintC(o, '#fff', col[1], col[1]); }); ctx.earn(1);
+        } else { bad.add(c1); bad.add(c2); const key = id + c1.v; if (!seenBad.has(key)) { seenBad.add(key); ctx.miss(); } }
       }
-      let wrong = 0;
-      for (const k in circ) { const o = circ[k]; if (!o.v) continue; const ok = good.has(o); if (!ok) { wrong++; if (!seenBad.has(k + o.v)) { seenBad.add(k + o.v); ctx.miss(); } } o.c.setAttribute('fill', ok ? '#d3f9d8' : '#ffe3e3'); o.c.setAttribute('stroke', ok ? '#37b24d' : '#f03e3e'); o.t.setAttribute('fill', ok ? '#2b8a3e' : '#c92a2a'); }
-      show(found);
-      if (found === total && !wrong) ctx.win('Every equation found!'); else if (found && !wrong) toast(`${found} right! Keep going.`); else if (wrong) toast(`${found} right. Red ones need another look.`, false); else toast('Fill in some circles first.', false);
-    });
+      for (const k in circ) { const o = circ[k]; if (!o.lock) bad.has(o) ? paintC(o, '#ffe3e3', '#f03e3e', '#c92a2a') : plain(o); }
+      show(); if (fresh) toast(pick(CHEERS)); else if (bad.size) { shakeEl(svg); toast('That one is not true. Change a sign.', false); }
+      if (done.size === total && !won) { won = true; ctx.win('Every equation found!'); }
+    }
     window.__dbg = { G, circ, ck, sig: G.val.join() };
-    show(0);
+    show();
   }
 });

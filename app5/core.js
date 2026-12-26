@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '5.1.9.0000';   // set by the build: big version . small version . code build . picture build
+const VERSION = '5.1.10.0000';   // set by the build: big version . small version . code build . picture build
 // is version a newer than version b? Compared part by part as numbers
 const verNewer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; };
 // ================= helpers
@@ -349,7 +349,12 @@ function openGame(g, from, resume) {
   const b = bandOf(), names = levelsOf(g), nl = names.length;
   const ctx = {
     game: g, stage: $('#stage'), band: b, names, nl, level: 0, frac: 0, manual: null, wrongs: 0, got: 0, total: 0, won: false, coinsHere: 0, checked: false, paid: false, prompt: '', timed: false, seed: 0, t0: 0, _skip: 0, _check: null, _new: null,
-    status(t) { const s = $('#status'); s.innerHTML = ''; s.append(...[].concat(t)); if (ctx.prompt) s.prepend(el('button', { class: 'pill o', style: 'padding:6px 12px', onclick: () => speak(ctx.prompt) }, '🔊')); offerClock(); },
+    status(t) {
+      // "Found 2 of 8. Tap three…" is split: the instruction stays on its own line, the count goes to its own strip with a bar
+      let prog = null;
+      if (typeof t === 'string') { const m = t.match(/^\s*((?:[A-Za-zÀ-ÿ]+ )?(\d+) (?:of|\/) (\d+)(?: [a-z]+)?)[.:]?\s*([\s\S]*)$/); if (m) { const step = /^(Puzzle|Question|Word|Round)/.test(m[1]); prog = { txt: m[1], n: +m[2] - (step ? 1 : 0), m: +m[3] }; t = m[4] || ctx._inst || ''; if (m[4]) ctx._inst = m[4]; } else if (t) ctx._inst = t; }
+      const pr = $('#progress'); pr.hidden = !prog; if (prog) { pr.firstElementChild.textContent = prog.txt; pr.querySelector('u').style.width = Math.max(0, Math.min(100, 100 * prog.n / (prog.m || 1))) + '%'; }
+      const s = $('#status'); s.innerHTML = ''; s.append(...[].concat(t)); if (ctx.prompt) s.prepend(el('button', { class: 'pill o', style: 'padding:6px 12px', onclick: () => speak(ctx.prompt) }, '🔊')); offerClock(); },
     say(t) { ctx.prompt = t; if (b === 0 || g.voice) speak(t); },
     setCheck(fn) { ctx._check = fn; $('#btnCheck').hidden = !fn; },
     setNew(fn) { ctx._new = fn; },
@@ -368,7 +373,7 @@ function openGame(g, from, resume) {
     // for games with a Check button: each newly right answer pays once; wrong ones only count on the first check
     grade(ok, bad) { if (!ctx.checked && bad) { track(g.id, 'wrong', bad); ctx.wrongs += bad; } ctx.checked = true; const inc = ok - ctx._best; if (inc > 0) { ctx._best = ok; ctx.earn(inc); } },
     win(msg) {
-      if (ctx.won) return; ctx.won = true; store.set('open', null); const T = (Date.now() - ctx.t0) / 1000;
+      if (ctx.won) return; ctx.won = true; { const u = $('#progress u'); if (u) u.style.width = '100%'; } store.set('open', null); const T = (Date.now() - ctx.t0) / 1000;
       confetti(); toast(msg || pick(CHEERS)); track(g.id, 'wins');
       if (!g.fun && live()) {
         if (!g.noBonus) { const bonus = 2 * (ctx.level + 1); ctx.coinsHere += bonus; setTimeout(() => addCoins(bonus), 500); }
@@ -426,7 +431,7 @@ function openGame(g, from, resume) {
   function start(keep) {
     if (padResolve) padResolve(null); stopSpeak(); stopClock(); closeWinCard();
     App.gen = (App.gen || 0) + 1;
-    ctx.stage.innerHTML = ''; ctx.stage.scrollTop = 0; ctx.setCheck(null); ctx._new = null; ctx.prompt = ''; ctx.wrongs = 0; ctx.checked = false; ctx.got = 0; ctx.total = 0; ctx.won = false; ctx.coinsHere = 0; ctx.clockLost = false; ctx._skip = 0; ctx._best = 0; ctx.touched = false; ctx.stage.onpointerdown = () => { ctx.touched = true; };
+    ctx.stage.innerHTML = ''; ctx.stage.scrollTop = 0; ctx.setCheck(null); ctx._new = null; ctx.prompt = ''; ctx.wrongs = 0; ctx.checked = false; ctx.got = 0; ctx.total = 0; ctx.won = false; ctx.coinsHere = 0; ctx.clockLost = false; ctx._skip = 0; ctx._best = 0; ctx._inst = ''; ctx.touched = false; ctx.stage.onpointerdown = () => { ctx.touched = true; };
     if (keep) { ctx.level = Math.min(keep.level, nl - 1); ctx.frac = keep.frac || 0; ctx.seed = keep.seed; ctx._skip = keep.got; }
     else { const d = ctx.manual != null ? ctx.manual + 1 : dialGet(g); ctx.level = Math.min(nl - 1, Math.floor(d) - 1); ctx.frac = d - Math.floor(d); ctx.seed = (Math.random() * 4294967296) >>> 0; }
     const lv = $('#levels'); lv.innerHTML = '';

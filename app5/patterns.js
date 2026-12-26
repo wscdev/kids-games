@@ -203,12 +203,15 @@ function mtDraw(a, size = 110) {
   return svg;
 }
 register({
-  id: 'missingtile', name: 'Missing tile', icon: 'missingtile', group: 'Patterns', levels: ['One thing changes', 'Two things change', 'Three things change', 'Slanted patterns', 'Everything changes'],
+  id: 'missingtile', name: 'Missing tile', icon: 'missingtile', group: 'Patterns', levels: ['One thing changes along a row', 'Two things change along a row', 'Along, down and slanted', 'Slanted patterns', 'Everything changes'],
   start(ctx) {
     pRounds(ctx, 5, (page, lv, done) => {
-      const keys = ['shape', 'colour', 'count', 'fill'], nvar = [1, 2, 3, 2, 4][lv], vary = sample(keys, nvar), modes = {}, vals = {}; let ri = 0;
-      keys.forEach(k => { const range = k === 'fill' ? [0, 1] : k === 'count' ? [1, 2, 3] : [0, 1, 2, 3]; vals[k] = sample(range, Math.min(3, range.length)); if (vals[k].length < 3) vals[k].push(vals[k][0]); modes[k] = vary.includes(k) ? (lv >= 3 ? pick(['diag', 'col', 'row']) : ['col', 'row', 'col', 'row'][ri++ % 2 + (lv === 2 ? 0 : 0)]) : 'const'; });
-      if (lv >= 3 && !vary.some(k => modes[k] === 'diag')) modes[vary[0]] = 'diag'; if (lv === 2) { modes[vary[0]] = 'col'; modes[vary[1]] = 'row'; modes[vary[2]] = 'diag'; }
+      // Every row is different from the other two (one thing is set by the row), and the pattern runs along each row:
+      // [things that change along a row, things set by the row, things that change on the slant]
+      const keys = ['shape', 'colour', 'count', 'fill'], plan = [[1, 1, 0], [2, 1, 0], [1, 1, 1], [0, 1, 2], [1, 1, 2]][lv], modes = {}, vals = {};
+      const rowKey = pick(['shape', 'colour', 'count']), rest = shuffle(keys.filter(k => k !== rowKey));   // the row thing needs three different values, so never filled or empty
+      keys.forEach(k => { const range = k === 'fill' ? [0, 1] : k === 'count' ? [1, 2, 3] : [0, 1, 2, 3]; vals[k] = sample(range, Math.min(3, range.length)); if (vals[k].length < 3) vals[k].push(vals[k][0]); modes[k] = 'const'; });
+      modes[rowKey] = 'row'; rest.slice(0, plan[0]).forEach(k => modes[k] = 'col'); rest.slice(plan[0], plan[0] + plan[2]).forEach(k => modes[k] = 'diag'); const vary = keys.filter(k => modes[k] !== 'const'); window.__mt = { modes, vals };
       const at = (r, c) => { const o = {}; keys.forEach(k => o[k] = vals[k][modes[k] === 'const' ? 0 : modes[k] === 'col' ? c : modes[k] === 'row' ? r : (r + c) % 3]); return o; }, ans = at(2, 2), same = (a, b) => keys.every(k => a[k] === b[k]);
       const grid = el('div', { style: 'display:grid;grid-template-columns:repeat(3,auto);gap:8px;justify-content:center;margin:10px auto' }); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) grid.append(el('div', { style: 'border:3px solid #ced4da;border-radius:14px;background:#fff;width:' + (PHONE ? 84 : 118) + 'px;height:' + (PHONE ? 84 : 118) + 'px;display:grid;place-items:center' }, r === 2 && c === 2 ? el('b', { style: 'font-size:54px;color:#7048e8' }, '?') : mtDraw(at(r, c), PHONE ? 74 : 104)));
       const opts = [ans]; let guard = 0; while (opts.length < 4 && guard++ < 200) { const o = { ...ans }, k = pick(vary.concat(keys)); o[k] = pick(k === 'fill' ? [0, 1] : k === 'count' ? [1, 2, 3] : [0, 1, 2, 3]); if (!opts.some(x => same(x, o))) opts.push(o); }

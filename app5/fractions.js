@@ -47,7 +47,7 @@ function inputBox(svg, x, y, w, h, kind, max) {
 // the seven games sit behind one tile
 register({
   id: 'fractions', name: 'Fractions', icon: 'fractions', group: 'Numbers', folder: true, noNew: true, noResume: true, noClock: true, noDial: true, noQuitFee: true,
-  start(ctx) { const me2 = ctx.game, page = el('div', { class: 'page' }); ctx.stage.append(page); page.append(el('div', { class: 'tiles', style: 'padding:14px' }, App.games.filter(g => g.sub === 'fractions').map(g => tileFor(g, { from: me2 })))); ctx.status('Pick a fraction game.'); }
+  start(ctx) { const me2 = ctx.game, page = el('div', { class: 'page' }); ctx.stage.append(page); page.append(el('div', { class: 'tiles', style: 'padding:14px' }, App.games.filter(g => g.sub === 'fractions' && (App.parent || fits(g, ctx.band))).map(g => tileFor(g, { from: me2 })))); ctx.status('Pick a fraction game.'); }
 });
 register({
   id: 'f_name', name: 'Name it', icon: 'f_name', group: 'Fractions', sub: 'fractions', levels: flevels('Bigger than one'),
@@ -197,12 +197,13 @@ register({
     ctx.status(pics ? 'Drag a fraction across and lay it on the one that is the same amount. Let go to match.' : 'Drag a fraction across to the one that is the same amount. Let go to match.');
   }
 });
-// the bottom number changes from board to board; a path needs at least eight different fractions, so it starts at eighths
-const PATHL = [{ n: 'One bottom number', d: [8, 9, 10] }, { n: 'Bigger bottom numbers', d: [10, 12, 15, 16, 20] }, { n: 'Past one whole', d: [5, 6, 8, 10], past: 1 }, { n: 'Simplest form', d: [12, 16, 18, 20], simple: 1 }, { n: 'Simplest form, many bottoms', d: [24, 30, 36], simple: 1 }];
+// Path is about telling which fraction is bigger when the bottom numbers differ, so it is for ages 8 and up.
+// The first two levels shade each circle by its amount; after that the child has to reason it out.
+const PATHL = [{ n: 'Different bottoms, shaded', d: [12], shade: 1 }, { n: 'More bottoms, shaded', d: [12, 18, 24], shade: 1 }, { n: 'No shading', d: [12] }, { n: 'No shading, more bottoms', d: [12, 18, 24] }, { n: 'Past one whole', d: [6, 12], past: 1 }];
 register({
-  id: 'f_path', name: 'Path', icon: 'f_path', group: 'Fractions', sub: 'fractions', levels: { 1: PATHL.map(x => x.n), 2: PATHL.slice(1).map(x => x.n) },
+  id: 'f_path', name: 'Path', icon: 'f_path', group: 'Fractions', sub: 'fractions', minAge: 8, levels: PATHL.map(x => x.n),
   start(ctx) {
-    const cols = PHONE ? 4 : 5, rows = PHONE ? 5 : 4, lv = flv(ctx), P = PATHL[lv], d = pick(P.d), top = P.past ? 2 * d : d, mixed = !!P.simple, K = (r, c) => r * cols + c, moves = shuffle(('R'.repeat(cols - 1) + 'D'.repeat(rows - 1)).split('')), path = [0]; let r = 0, c = 0;
+    const cols = PHONE ? 4 : 5, rows = PHONE ? 5 : 4, lv = ctx.level, P = PATHL[lv], d = pick(P.d), top = P.past ? 2 * d : d, mixed = true, K = (r, c) => r * cols + c, moves = shuffle(('R'.repeat(cols - 1) + 'D'.repeat(rows - 1)).split('')), path = [0]; let r = 0, c = 0;
     for (const m of moves) { if (m === 'R') c++; else r++; path.push(K(r, c)); }
     const nums = sample([...Array(top - 1).keys()].map(x => x + 1), path.length - 1).sort((a, b) => a - b).concat(top), v = new Array(cols * rows).fill(0);
     path.forEach((k, i) => v[k] = nums[i]);
@@ -213,7 +214,9 @@ register({
     const circ = []; let my = [0], won = false;
     const paint = () => { line.setAttribute('points', my.map(k => xy(k).join(',')).join(' ')); circ.forEach((cc, k) => { cc.setAttribute('fill', my.includes(k) ? '#ffdeeb' : '#fff'); cc.setAttribute('stroke', k === my[my.length - 1] ? '#d6336c' : '#ced4da'); }); };
     v.forEach((n, k) => {
-      const [x, y] = xy(k), cc = sv('circle', { cx: x, cy: y, r: 56, fill: '#fff', stroke: '#ced4da', 'stroke-width': 4 }), sh = mixed && n % d ? reduce([n, d]) : [n, d], g = sv('g', { 'data-k': k }, cc, fracG(x, y, sh[0], sh[1], 34)); circ.push(cc); svg.append(g);
+      const [x, y] = xy(k), cc = sv('circle', { cx: x, cy: y, r: 56, fill: '#fff', stroke: '#ced4da', 'stroke-width': 4 }), sh = mixed && n % d ? reduce([n, d]) : [n, d], g = sv('g', { 'data-k': k }, cc); circ.push(cc);
+      if (P.shade) { const fr = n / d, a1 = -Math.PI / 2 + 2 * Math.PI * fr, R = 52; g.append(fr >= 1 ? sv('circle', { cx: x, cy: y, r: R, fill: '#ffc078', 'fill-opacity': .6 }) : sv('path', { d: `M${x} ${y}L${x} ${y - R}A${R} ${R} 0 ${fr > 0.5 ? 1 : 0} 1 ${x + R * Math.cos(a1)} ${y + R * Math.sin(a1)}Z`, fill: '#ffc078', 'fill-opacity': .6 })); }
+      g.append(fracG(x, y, sh[0], sh[1], 34)); svg.append(g);
       tap(g, () => {
         if (won) return; const last = my[my.length - 1];
         if (k === last && my.length > 1) my.pop();
@@ -223,7 +226,7 @@ register({
       });
     });
     svg.append(sv('text', { x: xy(0)[0], y: 24, 'text-anchor': 'middle', 'font-size': 22, 'font-weight': 800, fill: '#2f9e44', text: 'START' }), sv('text', { x: xy(cols * rows - 1)[0], y: Hh - 6, 'text-anchor': 'middle', 'font-size': 22, 'font-weight': 800, fill: '#d6336c', text: 'FINISH' }));
-    window.__dbg = { path }; paint(); ctx.status(`Start at the top left. Tap the next step: right or down, but only onto a bigger fraction. Reach ${top}/${d}, which is ${P.past ? 'two wholes' : 'one whole'}. Tap your last step to undo.`);
+    window.__dbg = { path }; paint(); ctx.status(`Start at the top left. Tap the next step: right or down, but only onto a bigger fraction. ` + (P.shade ? 'The shading shows how much each one is. ' : '') + `Reach ${top}/${d}, which is ${P.past ? 'two wholes' : 'one whole'}. Tap your last step to undo.`);
   }
 });
 

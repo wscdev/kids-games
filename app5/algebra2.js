@@ -115,7 +115,7 @@ register({
       if (N < 12) p.append(el('p', { class: 'note' }, 'Too easy? Take the check of any chapter further down. Pass it and every chapter before it counts as done.'));
       CH.forEach((C, i) => {
         const n = i + 1, passed = n <= N, cur = n === N + 1, open = passed || cur || App.parent, done = part => store.get(key(i, part), 0) ? ' ✓' : '';
-        const opens = App.games.filter(g => g.chapter === n && g.id !== 'alg' && !g.sub && g.bands.includes(ctx.band)).map(g => g.name);
+        const opens = App.games.filter(g => g.chapter === n && g.id !== 'alg' && !g.sub && fits(g, ctx.band)).map(g => g.name);
         const card = el('div', { class: 'card' + (passed ? ' good' : ''), 'data-ch': n, style: '' }, el('h3', {}, `${n}. ${C.name}` + (passed ? '  ✓' : '')));
         // a child who already knows it can skip straight to any chapter by passing its check
         if (!open) card.append(el('div', { class: 'row' }, el('span', { class: 'sub' }, 'Know this already?'), el('button', { class: 'pill p', 'data-check': n, onclick: () => check(i) }, '🔑 Skip to here: take the check')));

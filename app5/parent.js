@@ -83,7 +83,7 @@ function showParent() {
     if (b > 0) { const n = store.get('chapN', 0); card.append(el('div', { class: 'row', style: 'margin-top:8px' }, el('b', {}, 'Algebra chapters passed: ' + n + ' of 12'), el('button', { class: 'pill w', style: 'padding:4px 12px', onclick: () => set('chapN', Math.max(0, n - 1)) }, 'Lock one'), el('button', { class: 'pill w', 'data-unlock': i, style: 'padding:4px 12px', onclick: () => set('chapN', Math.min(12, n + 1)) }, 'Unlock next'))); }
     const due = Facts.due('').length, slip = Facts.slipped().slice(0, 10);
     card.append(el('p', {}, el('b', {}, 'Revision: '), due + ' facts due. ', slip.length ? 'Slipped: ' + slip.map(k => k.replace(/^[a-z]+:/, '').replace('x', ' × ')).join(', ') : 'Nothing has slipped.'));
-    const rows = App.games.filter(g => !g.fun && !g.folder && g.bands.includes(b)).map(g => {
+    const rows = App.games.filter(g => !g.fun && !g.folder && fits(g, b, p)).map(g => {
       const n = levelsOf(g, b).length, v = dial[g.id] == null ? 1 : dial[g.id], s = stats[g.id] || {}, step = d => { const o = { ...dial }; o[g.id] = Math.round(Math.max(1, Math.min(n + 0.9, v + d)) * 10) / 10; set('dial', o); };
       return el('tr', {}, el('td', {}, g.name), el('td', {}, v.toFixed(1) + ' of ' + n), el('td', { style: 'color:#868e96' }, (dh[g.id] || []).slice(-5).map(x => x.toFixed(1)).join(' → ')), el('td', {}, (s.right || 0) + ' / ' + (s.wrong || 0)),
         el('td', {}, el('button', { class: 'pill w', style: 'padding:2px 10px', onclick: () => step(-0.5) }, '−'), ' ', el('button', { class: 'pill w', 'data-up': g.id, style: 'padding:2px 10px', onclick: () => step(0.5) }, '+'), ' ',

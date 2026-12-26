@@ -97,6 +97,8 @@ const players = () => store.get('g_players', []);
 const me = () => players()[App.player] || null;
 // writing answers by finger is for ages 6 and under; older children get the keys only, unless a parent turns writing on for them
 const writesByHand = p => { p = p || me(); if (!p) return false; if (p.hw != null) return !!p.hw; return (+p.age || 7) <= 6; };
+// is this game for this child? By age band, and for a few games by a minimum age as well (ages 9 and up always qualify)
+const fits = (g, b, p) => g.bands.includes(b) && (!g.minAge || b === 2 || (+((p || me() || {}).age) || 7) >= g.minAge);
 function bandOf(p) { p = p || me(); if (!p) return 1; if (p.band != null && p.band !== '') return +p.band; const a = +p.age || 7; return a <= 6 ? 0 : a <= 8 ? 1 : 2; }
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
 const live = () => App.player >= 0 && !App.parent;
@@ -144,12 +146,12 @@ const shownLevel = g => Math.max(store.get('shown', {})[g.id] || 1, Math.floor(d
 // ================= algebra chapters unlock the other games
 const chapN = () => store.get('chapN', 0);
 function isOpen(g) { return App.parent || bandOf() === 0 || !g.chapter || g.chapter <= chapN(); }
-function passChapter(n) { const was = chapN(); if (!live() || n <= was) return []; store.set('chapN', n); return App.games.filter(g => g.chapter > was && g.chapter <= n && g.id !== 'alg' && g.bands.includes(bandOf()) && !g.sub); }
+function passChapter(n) { const was = chapN(); if (!live() || n <= was) return []; store.set('chapN', n); return App.games.filter(g => g.chapter > was && g.chapter <= n && g.id !== 'alg' && fits(g, bandOf()) && !g.sub); }
 // ================= daily quest: one board from each of three games
 function quest() {
   let q = store.get('quest', null);
   if (!q || q.d !== today()) {
-    const b = bandOf(), open = App.games.filter(g => !g.fun && !g.sub && g.bands.includes(b) && isOpen(g)).map(g => g.id);
+    const b = bandOf(), open = App.games.filter(g => !g.fun && !g.sub && fits(g, b) && isOpen(g)).map(g => g.id);
     // algebra every day for those who have it, plus two other open games that change from day to day
     let ids = ['alg'].filter(i => open.includes(i)); ids = ids.concat(sample(open.filter(i => !ids.includes(i)), 3)).slice(0, 3);
     q = { d: today(), ids, done: [], paid: false }; store.set('quest', q);
@@ -322,7 +324,7 @@ function showHome() {
     P.length > 1 ? el('button', { class: 'rnd', id: 'btnSwitch', 'aria-label': 'Switch player', onclick: () => { App.player = -1; App.parent = false; showHome(); } }, el('img', { src: icon('guest'), alt: '' })) : null,
     el('button', { class: 'rnd', id: 'btnParent', 'aria-label': 'Parent', onclick: () => App.parent ? showParent() : parentGate(showParent) }, el('img', { src: icon(App.parent ? 'parentkey' : 'padlock'), alt: '' }))));
   if (App.parent) h.append(el('p', { class: 'note' }, 'Parent mode is on: every game is open and free, and nothing is recorded. ', el('button', { class: 'pill s', style: 'padding:4px 12px;font-size:15px', onclick: () => { App.parent = false; showHome(); } }, 'Leave parent mode')));
-  const mine = App.games.filter(g => !g.sub && (g.bands.includes(b) || App.parent));
+  const mine = App.games.filter(g => !g.sub && (fits(g, b) || App.parent));
   if (!App.parent) {
     const q = quest(); if (q.ids.length) h.append(el('div', { class: 'quest' }, el('img', { src: icon('quest'), alt: '' }), el('span', {}, q.paid ? 'Today\'s bonus earned: 10 extra coins!' : `Today's bonus: finish one puzzle in each of these ${q.ids.length} games and get 10 extra coins. ${q.done.length} of ${q.ids.length} done.`),
       ...q.ids.map(id => { const g = gameById(id); return g ? el('button', { class: 'q' + (q.done.includes(id) ? ' done' : ''), 'data-quest': id, onclick: () => openGame(g) }, (q.done.includes(id) ? '✓ ' : '▶ ') + g.name) : null; })));

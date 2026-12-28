@@ -55,7 +55,9 @@ function cryptoGame(lang) {
     }
   };
 }
-register(cryptoGame('en')); register(cryptoGame('es'));
+// Cryptograms are switched off for now: too confusing in play. Set to true to bring them back.
+const CRYPTO_ON = false;
+if (CRYPTO_ON) { register(cryptoGame('en')); register(cryptoGame('es')); }
 
 // ================= Secret code, for ages 5 to 6: the key is on the screen, so this is reading practice
 const SC_SYM = ['🍎', '⭐', '🐟', '🌙', '🎈', '🦋', '🍪', '🔔', '🌸', '🚗', '🐞', '☂️'];

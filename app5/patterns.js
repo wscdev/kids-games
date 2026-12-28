@@ -184,13 +184,28 @@ register({
       // any special word among the choices can be looked up before answering, worked through with this puzzle's own numbers
       if (kinds.length) page.append(el('div', { class: 'row', style: 'justify-content:center;margin:10px 0 0' }, kinds.map(k => el('button', { class: 'pill b', 'data-explain': k, style: 'padding:6px 14px', onclick: () => sortExplain(k, all) }, k === 'prime' ? '❓ What is a prime number?' : '❓ What is a square number?'))));
       page.append(el('h3', { style: 'margin:10px 0 6px' }, 'What is the rule? It keeps the…'));
-      const chRow = pChoices(page, opts.map(r => r[0]), o => o === rule[0], ok => {
-        if (!ok || !rule[2]) return done(ok);
-        // a right answer on a special rule ends with the reason, number by number, and waits for the child
+      // Two tries at most, so the four answers cannot simply be tapped through. A wrong pick is answered with the number that breaks it.
+      // The second try costs coins; after a second miss, or if the child asks, the answer is shown and the puzzle pays nothing.
+      const COST = 5, chRow = el('div', { class: 'choices g2' }), btns = [], under = el('div'); let picks = 0, over = false; page.append(chRow, under);
+      const finish = () => { if (!rule[2]) return done(true);   // a special rule ends with the reason, number by number, and waits for the child
         page.append(el('div', { class: 'card good', style: 'max-width:640px;margin-top:12px' }, el('h3', {}, 'Yes: ' + rule[0] + '.'), yes.slice().sort((x, y) => x - y).map(n => { const w = waysToMake(n), sq = w.find(x => x[0] === x[1]); return el('p', { class: 'big', style: 'margin:3px 0' }, rule[2] === 'square' ? `${n} = ${sq ? sq[0] + ' × ' + sq[0] : '?'}` : w.length === 1 && n > 1 ? `${n} = 1 × ${n} only` : `${n} = ` + (w.slice(1).map(x => x[0] + ' × ' + x[1]).join(' = ') || '1 × 1')); }),
           el('div', { class: 'row', style: 'justify-content:center;margin-top:8px' }, el('button', { class: 'pill g', id: 'sortNext', onclick: () => done(true) }, 'Next ▶'))));
-        page.parentNode.scrollTop = page.parentNode.scrollHeight;
-      }); chRow.classList.add('g2');
+        page.parentNode.scrollTop = page.parentNode.scrollHeight; };
+      const lock = on => btns.forEach(b => { if (!b.classList.contains('bad')) b.disabled = on; });
+      const breaks = r => { const k = yes.find(n => !r[1](n)); if (k != null) return `${k} is kept, but ${k} is not one of the ${r[0]}.`; const s = no.find(n => r[1](n)); return s != null ? `${s} is sent away, but ${s} is one of the ${r[0]}.` : ''; };
+      const reveal = () => { over = true; under.innerHTML = ''; lock(true); btns.forEach((b, k) => { if (opts[k] === rule) b.classList.add('good'); });
+        under.append(el('div', { class: 'explain' }, el('b', {}, 'The rule keeps the ' + rule[0] + '. '), 'Check it: every number that is kept fits, and every number sent away does not.'), el('div', { class: 'row', style: 'justify-content:center;margin-top:8px' }, el('button', { class: 'pill g', id: 'sortNext', onclick: () => done(true) }, 'Next ▶'))); page.parentNode.scrollTop = page.parentNode.scrollHeight; };
+      opts.forEach((r, k) => { const b = el('button', { class: 'choice t', 'data-opt': k }, r[0]); if (r === rule) b.dataset.right = 1; btns.push(b); chRow.append(b);
+        b.onclick = () => { if (over || b.disabled) return; picks++;
+          if (r === rule) { over = true; b.classList.add('good'); lock(true); under.innerHTML = ''; return finish(); }
+          b.classList.add('bad'); b.disabled = true; shakeEl(chRow); done(false); lock(true); under.innerHTML = '';
+          const why = el('div', { class: 'explain', style: 'background:#ffe3e3;border-color:#f03e3e;color:#a51111' }, el('b', {}, 'Not the ' + r[0] + '. '), breaks(r));
+          if (picks >= 2) { under.append(why); return ctx.after(reveal, 1800); }
+          const charge = live() && ctx.pays, can = !charge || coins() >= COST;
+          under.append(why, el('div', { class: 'row', style: 'justify-content:center;margin-top:8px' },
+            can ? el('button', { class: 'pill b', id: 'sortAgain', onclick: () => { if (charge && !spendCoins(COST)) return; under.innerHTML = ''; under.append(why); lock(false); } }, charge ? `One more try (costs ${COST} coins)` : 'One more try') : el('span', { class: 'sub' }, `A second try costs ${COST} coins and you have ${coins()}.`),
+            el('button', { class: 'pill s', id: 'sortShow', onclick: reveal }, 'Show me the answer')));
+          page.parentNode.scrollTop = page.parentNode.scrollHeight; }; });
     });
   }
 });

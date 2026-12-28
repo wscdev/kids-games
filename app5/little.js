@@ -15,10 +15,10 @@ function rounds(ctx, total, make) {
 function choices(ctx, page, opts, answer, next, o = {}) {
   let first = true; const row = el('div', { class: 'choices' }); window.__ans = answer;
   opts.forEach(v => {
-    const b = el('button', { class: 'choice' + (o.small ? ' sm' : '') }, String(v));
+    const b = el('button', { class: 'choice' + (o.small ? ' sm' : '') }, String(v)); if (v === answer) b.dataset.right = 1;
     b.onclick = () => {
-      if (v === answer) { b.classList.add('good'); if (first) ctx.earn(1, { key: o.key, l: o.l }); else ctx.got++; row.querySelectorAll('button').forEach(x => x.disabled = true); speak(o.yes || pick(YES)); ctx.after(next, 1300); }
-      else { b.classList.add('bad'); b.disabled = true; if (first) ctx.miss(o.key); first = false; shakeEl(row); speak('Try again'); }
+      if (v === answer) { b.classList.add('good'); { const bx = page.querySelector('.pickBox'); if (bx) bx.remove(); } if (first) ctx.earn(1, { key: o.key, l: o.l }); else ctx.got++; row.querySelectorAll('button').forEach(x => x.disabled = true); speak(o.yes || pick(YES)); ctx.after(next, 1300); }
+      else { if (first) ctx.miss(o.key); first = false; speak('Not that one'); wrongPick(page, row, b, { said: o.yes ? o.yes.replace(/^Yes! ?/, 'It is ') : 'It is ' + answer, next: () => { ctx.got++; next(); } }); }
     };
     row.append(b);
   });

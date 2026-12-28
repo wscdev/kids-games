@@ -233,7 +233,7 @@ register({
 // ================= three algebra games
 function algRounds(ctx, N, make) {
   const page = el('div', { class: 'page kid' }); ctx.stage.append(page); ctx.goal(N); let i = 0;
-  (function next() { page.innerHTML = ''; if (i === N) return ctx.win(); ctx.status(`Puzzle ${i + 1} of ${N}`); let tries = 0, fin = false; const P = ctx.pickLevel(); freshRound(ctx, page, () => make(page, P.l, ok => { if (fin) return; if (ok) { fin = true; if (!tries) ctx.earn(1, { l: P.l }); else ctx.got++; i++; toast(pick(CHEERS)); ctx.after(next, 900); } else { tries++; ctx.miss(); whyHint(ctx, page, tries); } })); })();
+  (function next() { page.innerHTML = ''; if (i === N) return ctx.win(); ctx.status(`Puzzle ${i + 1} of ${N}`); let tries = 0, fin = false; const P = ctx.pickLevel(); freshRound(ctx, page, () => make(page, P.l, (ok, shown) => { if (fin) return; if (ok) { fin = true; if (!tries) ctx.earn(1, { l: P.l }); else ctx.got++; i++; toast(shown ? 'On to the next one.' : pick(CHEERS)); ctx.after(next, shown ? 400 : 900); } else { tries++; ctx.miss(); whyHint(ctx, page, tries); } })); })();
 }
 const numAsk = (page, label, ans, done) => { window.__ans = ans; const b = el('span', { class: 'bx in', id: 'ansBox' }, '?'); b.onclick = async () => { const v = await askInput('num', '', 3); if (v == null || v === '') return; b.textContent = v; const ok = +v === ans; b.className = 'bx in ' + (ok ? 'good' : 'bad'); if (!ok) { shakeEl(b); toast('Not that one. Try again!', false); } done(ok); }; page.append(el('div', { class: 'eq', style: 'margin:14px 0' }, el('span', { html: rich(label) }), b)); };
 register({
@@ -269,7 +269,7 @@ register({
       machScene(ins.slice(0, 3).map(n => [n, f(n)]))(svg); page.append(el('h2', { class: 'bigq' }, lv === 4 ? 'What is the rule?' : 'Find the rule. Then use it.'), svg);
       if (lv === 4) {
         const opts = shuffle([[t, k, c]].concat(sample([['+', k + 1, 0], ['+', k, 0], ['−', k, 0], ['×', k, 0], ['×', k + 1, 0], ['×+', k, c + 1], ['×+', k, c]].filter(o => !(o[0] === t && o[1] === k && (t !== '×+' || o[2] === c))), 3))), txt = o => o[0] === '+' ? 'add ' + o[1] : o[0] === '−' ? 'take away ' + o[1] : o[0] === '×' ? 'times ' + o[1] : `times ${o[1]}, then add ${o[2]}`;
-        const row = el('div', { class: 'choices' }); window.__ans = txt([t, k, c]); opts.forEach(o => { const b = el('button', { class: 'choice t' }, txt(o)); b.onclick = () => { const ok = o[0] === t && o[1] === k && (t !== '×+' || o[2] === c); b.classList.add(ok ? 'good' : 'bad'); if (!ok) b.disabled = true; done(ok); }; row.append(b); }); return page.append(row);
+        const row = el('div', { class: 'choices' }); window.__ans = txt([t, k, c]); opts.forEach(o => { const ok = o[0] === t && o[1] === k && (t !== '×+' || o[2] === c), b = el('button', { class: 'choice t' }, txt(o)); if (ok) b.dataset.right = 1; b.onclick = () => { if (ok) { b.classList.add('good'); row.querySelectorAll('button').forEach(x => x.disabled = true); const bx = page.querySelector('.pickBox'); if (bx) bx.remove(); return done(true); } done(false); wrongPick(page, row, b, { next: () => done(true, true) }); }; row.append(b); }); return page.append(row);
       }
       // the question is a fourth row laid out exactly like the examples, with the unknown box as the place to answer
       const back = lv === 3, ans = back ? ins[3] : f(ins[3]), y = 450, bx = back ? 170 : 640; let fin = false; window.__ans = ans;

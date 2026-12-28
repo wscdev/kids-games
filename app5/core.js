@@ -335,6 +335,20 @@ function askInput(kind, cur = '', maxLen = 3) {
 
 // Build one question of a round-based game so that it does not repeat an earlier question on the same board.
 // A question is recognised by its text (whatever order the choices come in) plus how much is drawn; after a few tries a repeat is let through rather than hang.
+// One answer out of a few buttons: two tries at most, so the answers cannot simply be tapped through. Mistakes cost nothing.
+// After the first wrong pick the buttons lock and the child chooses: one more try, or see the answer. After a second wrong pick
+// (or when only one button would be left) the right answer is shown, with a Next button. The right button carries data-right.
+// o.next runs when the child presses Next after the answer has been shown; o.said is spoken for the youngest.
+function wrongPick(page, row, b, o = {}) {
+  b.classList.add('bad'); b.disabled = true; shakeEl(row); row._picks = (row._picks || 0) + 1; const all = [...row.querySelectorAll('button')], open = all.filter(x => !x.classList.contains('bad')), lock = on => open.forEach(x => x.disabled = on);
+  let box = page.querySelector('.pickBox'); if (box) box.remove(); box = el('div', { class: 'pickBox', style: 'text-align:center;margin-top:10px' }); page.append(box); lock(true);
+  const reveal = () => { box.innerHTML = ''; lock(true); const r = row.querySelector('[data-right]'); if (r) r.classList.add('good'); if (o.said) speak(o.said);
+    box.append(el('div', { class: 'explain' }, 'The answer is marked in green. Look at why before you go on.'), el('button', { class: 'pill g', id: 'pickNext', style: 'margin-top:8px;font-size:20px;padding:10px 22px', onclick: () => { box.remove(); o.next && o.next(); } }, 'Next ▶')); if (page.parentNode) page.parentNode.scrollTop = page.parentNode.scrollHeight; };
+  if (row._picks >= 2 || open.length <= 1) return void setTimeout(reveal, 700);
+  box.append(el('div', { class: 'explain', style: 'background:#ffe3e3;border-color:#f03e3e;color:#a51111' }, 'Not that one. Look again before you choose.'), el('div', { class: 'row', style: 'justify-content:center;margin-top:8px' },
+    el('button', { class: 'pill b', id: 'pickAgain', style: 'font-size:20px;padding:10px 18px', onclick: () => { box.remove(); lock(false); } }, '🔁 One more try'), el('button', { class: 'pill s', id: 'pickShow', onclick: reveal }, '👀 Show me the answer')));
+  if (page.parentNode) page.parentNode.scrollTop = page.parentNode.scrollHeight;
+}
 // After the second wrong try at one question, show how it is worked out. A game sets ctx.why to a function giving that text.
 function whyHint(ctx, page, tries) { if (tries === 2 && ctx.why && !page.querySelector('.whyBox')) { page.append(el('div', { class: 'explain whyBox' }, el('b', {}, 'Here is how. '), ctx.why())); page.parentNode.scrollTop = page.parentNode.scrollHeight; } }
 function freshRound(ctx, page, build) {

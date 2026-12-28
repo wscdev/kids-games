@@ -264,7 +264,7 @@ const GROW = [
   { f: n => n * (n + 1), text: () => 'n × (n + 1)', pts: n => { const p = []; for (let i = 0; i <= n; i++) for (let j = 0; j < n; j++) p.push([i, j, 0]); return p; } }
 ];
 register({
-  id: 'growing', name: 'Growing shapes', icon: 'growing', group: 'Patterns', levels: ['The next one', 'Two steps ahead', 'Stage 10', 'Stage 20 and beyond', 'Write the rule'],
+  id: 'growing', name: 'Growing shapes', icon: 'growing', group: 'Patterns', caps: [0, 0, 6, 'X6', 'X6'], levels: ['The next one', 'Two steps ahead', 'Stage 10', 'Stage 20 and beyond', 'Write the rule'],
   start(ctx) {
     pRounds(ctx, 4, (page, lv, done) => {
       const young = ctx.band < 2, kind = lv === 3 || Math.random() < 0.55 ? 0 : young && lv === 4 ? pick([1, 3]) : RI(1, 3), G = GROW[kind], a = RI(2, 4), b = RI(0, 3), val = n => G.f(n, a, b), stage = [4, RI(5, 6), 10, pick([20, 50, 100]), 0][lv], row = el('div', { class: 'row', style: 'justify-content:center;align-items:flex-end;gap:26px' });

@@ -309,3 +309,32 @@ body.night .lfoot{background:rgba(0,0,0,.25)}
 /* in a lesson the Next row is at the bottom, so messages sit above it */
 body:has(.lwrap) #toast{bottom:96px}
 body.night .wlines{background:#fffdf5;color:#212529}body.night .wline.cur{color:#212529}
+/* ---- chapter path, Extension maths, stars, banner, Spot the slip, arcade games */
+.card.nowch{border-color:#1c7ed6;box-shadow:0 4px 18px rgba(28,126,214,.25)}
+.steps{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.step{display:flex;align-items:center;gap:6px;font-weight:800;font-size:18px;color:#868e96}
+.step b{width:30px;height:30px;border-radius:50%;background:#dee2e6;color:#495057;display:inline-flex;align-items:center;justify-content:center;font-size:16px}
+.step.done{color:#2b8a3e}.step.done b{background:#37b24d;color:#fff}
+.step.now{color:#1864ab}.step.now b{background:#1c7ed6;color:#fff;box-shadow:0 0 0 4px #d0ebff}
+.step+.step::before{content:'';width:22px;height:3px;background:#dee2e6;border-radius:2px;margin-right:4px}
+.pill.gold{background:linear-gradient(180deg,#ffd43b,#f59f00);color:#5c3d00;box-shadow:0 3px 0 #b8860b}
+.starbar{background:#fff9db;border-color:#ffd43b;font-size:19px}
+.tiles.small{grid-template-columns:repeat(auto-fill,minmax(150px,220px));justify-content:center}
+body.ext #stage{background:radial-gradient(circle at 50% 0,#3b2f73 0,#1b1642 70%)}
+.xcard{background:#fffdf2;border:3px solid #f5b800;box-shadow:0 0 0 4px rgba(245,184,0,.25),0 8px 26px rgba(0,0,0,.35)}
+.xscore{font-weight:800;color:#a15c00}
+.banner{position:fixed;inset:0;z-index:95;display:flex;align-items:center;justify-content:center;background:rgba(15,12,40,.72);overflow:hidden;animation:fade .2s}
+.bbox{text-align:center;animation:pop .5s;padding:0 14px}
+.bbig{font-size:min(11vw,84px);font-weight:900;line-height:1.05;color:#ffd43b;text-shadow:0 4px 0 #a15c00,0 0 30px rgba(255,212,59,.6)}
+.bsub{font-size:min(5vw,30px);font-weight:800;color:#fff;margin-top:12px}
+.bcoin{position:absolute;top:-50px;width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3bf,#fab005 60%,#e67700);border:3px solid #a15c00;animation:fall linear forwards}
+.work.slip .wline{padding:2px 4px}
+.wline.pend{opacity:.35}.wline.pend .sbtns{visibility:hidden}
+.wline.nowl{opacity:1;background:#fff;border:3px solid #7048e8;border-radius:12px;padding:2px 10px}.wline.nowl .sbtns{visibility:visible}
+.wline.okl{opacity:1}.wline.okl .wnote{color:#2b8a3e;font-size:20px}
+.wline.badl{opacity:1;background:#ffe3e3;border-radius:12px;padding:2px 10px}.wline.badl .eq{color:#c92a2a}.wline.badl .wnote{color:#c92a2a;font-size:16px}
+.sbtns{margin-left:auto;display:flex;gap:10px}
+.key.sk{width:64px;height:48px;font-size:28px}.key.sk.ok{background:#d3f9d8;color:#2b8a3e;box-shadow:0 3px 0 #8ce99a}.key.sk.no{background:#ffe3e3;color:#c92a2a;box-shadow:0 3px 0 #ffa8a8}
+.phone .wline .wnote{display:inline}.phone .key.sk{width:54px;height:42px;font-size:24px}
+.arc{display:block;margin:0 auto;border-radius:18px;background:#0b1026;touch-action:none;max-width:100%;box-shadow:0 6px 22px rgba(0,0,0,.35)}
+.arcbar{display:flex;justify-content:center;gap:18px;align-items:center;font-weight:800;font-size:20px;margin:6px 0;flex-wrap:wrap}

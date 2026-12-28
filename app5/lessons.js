@@ -8,7 +8,7 @@
 const CAT_OF = {
   cat_numbers: { addtri: 'N1', eq: 'N1', pyramids: 'N1', crosssums: 'N1', timestri: 'N2', target: 'N3', hex: 'N4' },
   fractions: { f_name: 'F1', f_shade: 'F1', f_cmp: 'F2', f_line: 'F2', f_whole: 'F3', f_tri: 'F3', f_equal: 'F4', f_path: 'F4', f_of: 'F5' },
-  cat_algebra: { alg: '', balance: '', mystery: '', picsums: '', rule: '', growing: '' },
+  cat_algebra: { alg: '', balance: '', mystery: '', picsums: '', rule: '', growing: '', slip: '' },
   cat_logic: { sumsquare: 'L1', cages: 'L1', bigsmall: 'L1', picgrid: 'L2', code: 'L2', colourmap: 'L3', oneline: 'L3', matchsticks: 'L3' },
   cat_patterns: { numpattern: 'P1', missingtile: 'P1', sorter: 'P2', mirror: 'P3' },
   cat_words: { boggle_en: 'W1', crypto_en: 'W2', boggle_es: 'W1es', crypto_es: 'W2es' }
@@ -35,7 +35,7 @@ function catPage(ctx) {
   const sec = (title, sub, nodes, cls) => { if (nodes.length) page.append(el('h2', { style: 'margin:14px 14px 0' }, title), sub ? el('p', { class: 'sub', style: 'margin:2px 14px 0' }, sub) : null, el('div', { class: 'tiles', style: 'padding:10px 14px' }, nodes)); };
   sec('Learn the idea', 'Each idea you pass switches on coins in its games, for good. One new idea a day.', concepts.map(L => lessonTile(L, me2)));
   sec('Learn the game', 'Short lessons on how to crack each game. Watch them whenever you like.', strat.map(L => lessonTile(L, me2)));
-  sec('Games', '', games.map(g => tileFor(g, g.id === 'alg' ? { from: me2, wide: true, sub: chapN() >= 12 ? 'All 12 chapters done' : 'Chapter ' + (chapN() + 1) + ' of 12' } : { from: me2 })));
+  sec('Games', '', games.map(g => tileFor(g, g.id === 'alg' ? { from: me2, wide: true, sub: algSub() } : { from: me2 })));
   ctx.status('');
 }
 CATS.forEach(([id, name, ic, col]) => {
@@ -43,7 +43,7 @@ CATS.forEach(([id, name, ic, col]) => {
   let f = gameById(id); const icn = (gameById(ic) || {}).icon || ic;
   if (!f) { register({ id, name, icon: icn, group: 'Categories', bands: [1, 2], chapter: 0, folder: true, noNew: true, noResume: true, noClock: true, noDial: true, noQuitFee: true, start: catPage }); f = gameById(id); }
   f.group = 'Categories'; f.name = name; f.color = col; f.start = catPage; f.chapter = 0;
-  f.catSub = () => { const b = bandOf(), n = App.games.filter(g => (g.cat === id || g.sub === id) && fits(g, b) && g.id !== 'alg').length, cs = LESSON_ORDER[id] || [], done = cs.filter(lessonPassed).length; return n + ' games' + (id === 'cat_algebra' ? ' · chapter ' + Math.min(12, chapN() + 1) + ' of 12' : cs.length ? ' · ' + done + ' of ' + cs.length + ' ideas learned' : ''); };
+  f.catSub = () => { const b = bandOf(), n = App.games.filter(g => (g.cat === id || g.sub === id) && fits(g, b) && g.id !== 'alg').length, cs = LESSON_ORDER[id] || [], done = cs.filter(lessonPassed).length; return n + ' games' + (id === 'cat_algebra' ? (() => { const c = gameById('alg').current(); return c ? ' · chapter ' + c.no + ' of ' + CHAPS : ' · all chapters done'; })() + (stars() ? ' · ' + stars() + ' ★' : '') : cs.length ? ' · ' + done + ' of ' + cs.length + ' ideas learned' : ''); };
 });
 { const g = gameById('growing'); if (g) g.chapter = 6; }
 // categories first on the home screen

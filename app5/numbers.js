@@ -87,7 +87,7 @@ const isAdd = v => v[0] + v[1] === v[2] || v[0] + v[2] === v[1] || v[1] + v[2] =
 
 // ---- Add Triangles: one board, one operation
 const ADD = {
-  0: [{ n: 'Sums to 10', hi: 10, k: 4 }, { n: 'Sums to 20', hi: 20, k: 6 }, { n: 'Sums to 20, bigger board', hi: 20, k: 8 }, { n: 'Sums to 50', hi: 50, k: 8, nocarry: 1 }, { n: 'Doubles', hi: 40, k: 8, dbl: 1 }],
+  0: [{ n: 'Sums to 10', hi: 10, k: 4 }, { n: 'Finish the triangle', hi: 10, k: 4, miss: 1 }, { n: 'Sums to 20', hi: 20, k: 6 }, { n: 'Sums to 20, bigger board', hi: 20, k: 8 }, { n: 'Sums to 50', hi: 50, k: 8, nocarry: 1 }, { n: 'Doubles', hi: 40, k: 8, dbl: 1 }],
   1: [{ n: 'Sums to 50', hi: 50, lo: 11, k: 6, nocarry: 1 }, { n: 'Sums to 99', hi: 99, lo: 21, k: 8, carry: 1 }, { n: 'Sums to 200', hi: 200, lo: 60, k: 8, carry: 1 }, { n: 'Missing corner to 99', hi: 99, lo: 21, k: 8, miss: 1 }, { n: 'Missing corner to 200', hi: 200, lo: 60, k: 8, miss: 1 }],
   2: [{ n: 'Sums to 99', hi: 99, lo: 21, k: 8, carry: 1 }, { n: 'Sums to 200', hi: 200, lo: 60, k: 9, carry: 1 }, { n: 'Missing corner to 99', hi: 99, lo: 21, k: 8, miss: 1 }, { n: 'Missing corner to 200', hi: 200, lo: 60, k: 9, miss: 1 }]
 };
@@ -109,8 +109,10 @@ function addTripleWith(c, x) {
   return null;
 }
 register({
-  id: 'addtri', name: 'Add Triangles', icon: 'add_tri', group: 'Numbers', bands: [0, 1, 2], chapter: 0, levels: { 0: ADD[0].map(x => x.n), 1: ADD[1].map(x => x.n), 2: ADD[2].map(x => x.n) },
+  id: 'addtri', name: 'Add Triangles', icon: 'add_tri', group: 'Numbers', bands: [0, 1, 2], chapter: 0, starCheck: true, levels: { 0: ADD[0].map(x => x.n), 1: ADD[1].map(x => x.n), 2: ADD[2].map(x => x.n) },
   start(ctx) {
+    // a level was added for ages 5 and 6 (Finish the triangle, second in the list): a child already past it keeps the level they were on
+    if (ctx.band === 0 && live() && !store.get('triMig', 0)) { store.set('triMig', 1); const d = store.get('dial', {}); if (d.addtri >= 2) { d.addtri = Math.min(6.9, d.addtri + 1); store.set('dial', d); return ctx.restart(); } }
     const cfgs = ADD[ctx.band], c = cfgs[ctx.level], [n, rows, k] = latticeSize(c.k), dec = c.k >= 8;
     const mk = (i, must) => { const p = ctx.pickLevel(), cc = cfgs[p.l].miss === c.miss || !c.miss ? cfgs[p.l] : c, v = must == null ? addTriple(cc) : addTripleWith(cc, must); return v && { v, l: p.l, key: 'a:' + Math.min(v[0], v[1]) + '+' + Math.max(v[0], v[1]) }; };
     const fill = () => dec && Math.random() < 0.5 ? pick(addTriple(c)) + pick([-1, 1, 2, -2, 10, -10]) || 1 : Math.max(1, RI(1, c.hi));

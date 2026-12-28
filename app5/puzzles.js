@@ -256,7 +256,7 @@ register({
 // ================= Picture sums: the same picture always hides the same number
 const PICS = ['🍎', '⭐', '🐟', '🌙', '🎈', '🦋', '🍪', '🔔'];
 register({
-  id: 'picsums', name: 'Picture sums', icon: 'picsums', group: 'Puzzles', chapter: 5, levels: ['Two pictures', 'Three pictures', 'Three pictures, fewer totals', 'Four pictures', 'Four pictures, fewer totals'],
+  id: 'picsums', name: 'Picture sums', icon: 'picsums', group: 'Puzzles', chapter: 5, caps: [5, 5, 5, 'X5', 'X5'], levels: ['Two pictures', 'Three pictures', 'Three pictures, fewer totals', 'Four pictures', 'Four pictures, fewer totals'],
   start(ctx) {
     const lv = ctx.level, K = [2, 3, 3, 4, 4][lv], n = [2, 3, 3, 4, 3][lv], hi = lv >= 3 ? 12 : 9, pics = sample(PICS, K); let vals, grid, rowsOn, colsOn;
     for (let t = 0; t < 400; t++) {

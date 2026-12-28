@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '5.1.13.0000';   // set by the build: big version . small version . code build . picture build
+const VERSION = '5.1.14.0001';   // set by the build: big version . small version . code build . picture build
 // is version a newer than version b? Compared part by part as numbers
 const verNewer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; };
 // ================= helpers
@@ -83,6 +83,21 @@ function speak(text) {
     speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(String(text)); u.lang = 'en-US'; u.rate = 0.85; u.pitch = 1.1; speechSynthesis.speak(u);
   } catch (e) { }
 }
+// short sounds made in the app itself, so they work with no internet. Silent when sound is switched off
+let AC = null;
+function sfx(name) {
+  try {
+    if (CFG().mute) return; const A = window.AudioContext || window.webkitAudioContext; if (!A) return; AC = AC || new A(); if (AC.state === 'suspended') AC.resume();
+    const T = { up: [[523, 0, .12], [659, .1, .12], [784, .2, .12], [1047, .3, .3]], fan: [[523, 0, .14], [523, .15, .1], [523, .27, .1], [659, .39, .16], [784, .57, .16], [1047, .75, .55], [1319, .75, .55]], coin: [[988, 0, .07], [1319, .07, .22]], star: [[784, 0, .1], [1175, .1, .1], [1568, .2, .3]], hit: [[200, 0, .07]], pop: [[700, 0, .05]], lose: [[330, 0, .15], [247, .16, .3]] }[name] || [];
+    T.forEach(([f, at, len]) => { const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + at; o.type = name === 'hit' || name === 'lose' ? 'square' : 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(name === 'hit' || name === 'pop' ? 0.08 : 0.16, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + len + 0.05); });
+  } catch (e) { }
+}
+// a big message across the whole screen for a couple of seconds, with falling coins if asked
+function banner(title, sub, o = {}) {
+  const b = el('div', { class: 'banner ' + (o.cls || ''), id: 'banner' }, el('div', { class: 'bbox' }, el('div', { class: 'bbig' }, title), sub ? el('div', { class: 'bsub' }, sub) : null));
+  if (o.coins) for (let i = 0; i < 28; i++) b.append(el('i', { class: 'bcoin', style: `left:${2 + Math.random() * 94}%;animation-delay:${(Math.random() * 0.9).toFixed(2)}s;animation-duration:${(1.2 + Math.random()).toFixed(2)}s` }));
+  document.body.append(b); const g0 = App.gen; setTimeout(() => { b.remove(); if (o.then && App.gen === g0) o.then(); }, o.ms || 2000);
+}
 function stopSpeak() { try { window.speechSynthesis && speechSynthesis.cancel(); } catch (e) { } }
 // asked before a game that pays nothing yet is opened. Yes goes to what switches coins on; the other button plays anyway; Back or "Not now" does neither
 function earnAsk(g, need, play) {
@@ -161,6 +176,7 @@ function dialGet(g) {
   const n = levelsOf(g).length; let v = store.get('dial', {})[g.id]; if (v == null) v = 1;
   const pin = store.get('pin', {})[g.id]; if (pin != null) v = pin;
   const cap = store.get('cap', {})[g.id]; if (cap != null) v = Math.min(v, cap + 0.9);
+  if (g.caps) v = Math.min(v, levelLimit(g) + 0.9);
   return Math.max(1, Math.min(n + 0.9, v));
 }
 function dialSet(g, v) {
@@ -171,7 +187,20 @@ function dialSet(g, v) {
 const shownLevel = g => Math.max(store.get('shown', {})[g.id] || 1, Math.floor(dialGet(g)));
 // ================= algebra chapters unlock the other games
 const chapN = () => store.get('chapN', 0);
-function isOpen(g) { return App.parent || bandOf() === 0 || !g.fun || !g.chapter || g.chapter <= chapN(); }
+// the working-out chapter sits between chapters 4 and 5, so on screen every chapter after it is numbered one higher
+const chapNo = n => n > 4 ? n + 1 : n, CHAPS = 13;
+// stars: one for each Extension passed (ages 7 and up) or each star check passed (ages 5 and 6). Every two stars open an arcade game
+const extDone = () => store.get('algX', {}), starDone = () => store.get('lstar', {}), stars = () => Object.keys(extDone()).length + Object.keys(starDone()).length;
+function isOpen(g) { if (App.parent) return true; if (g.stars) return stars() >= g.stars; if (g.needX) return !!extDone()[g.needX]; return bandOf() === 0 || !g.fun || !g.chapter || g.chapter <= chapN(); }
+// a level of an algebra game opens when what it needs has been taught: a chapter number, 'W' for the working-out chapter, or 'X6' for chapter 6's Extension.
+// Levels a child had already reached before this rule came in stay open on that device
+function reqMet(r) { if (!r) return true; if (Array.isArray(r)) return r.some(reqMet); if (typeof r === 'number') return chapN() >= r; if (r === 'W') return !!store.get('algW', 0); return !!extDone()[r.slice(1)]; }
+function levelLimit(g) {
+  const n = levelsOf(g).length; if (!g.caps || App.parent || !live()) return n;
+  if (!store.get('capInit', 0)) { const d = store.get('dial', {}), r = {}; App.games.forEach(x => { if (x.caps && d[x.id] != null) r[x.id] = Math.floor(d[x.id]); }); store.set('reach', r); store.set('capInit', 1); }
+  let k = 0; while (k < n && reqMet(g.caps[k])) k++;
+  return Math.max(1, k, Math.min(n, store.get('reach', {})[g.id] || 0));
+}
 // ---- earning. A learning game pays coins once the idea behind it has been learned:
 // the algebra games by their chapter, the others by their concept lesson (when that lesson exists). A game the child had already
 // played before lessons arrived keeps earning, and what has been earned is never switched off again.
@@ -180,7 +209,7 @@ const lesState = () => store.get('les', {}), lessonPassed = id => !!(lesState()[
 function grandfather() { if (App.player < 0 || store.get('gfInit', 0)) return; const s = store.get('stats', {}), gf = {}; Object.keys(s).forEach(id => { if ((s[id].wins || 0) > 0 || (s[id].right || 0) > 0) gf[id] = 1; }); store.set('gf', gf); store.set('gfInit', 1); }
 function earnNeed(g) {   // what still has to be done before this game pays, or null when it pays already
   if (!g || g.fun || g.folder || g.id === 'alg' || bandOf() === 0) return null; if (store.get('gf', {})[g.id]) return null;
-  if (g.cat === 'cat_algebra') return chapN() >= g.chapter ? null : { text: 'algebra chapter ' + g.chapter, go: () => openGame(gameById('alg'), gameById('cat_algebra')) };
+  if (g.cat === 'cat_algebra') return chapN() >= g.chapter ? null : { text: 'algebra chapter ' + chapNo(g.chapter), go: () => openGame(gameById('alg'), gameById('cat_algebra')) };
   const L = g.needs && LESSONS[g.needs]; if (!L || lessonPassed(L.id)) return null;
   // ideas are learned in order, one a day: point at the next one the child can actually start, which may come before this game's own
   const first = LESSONS[(LESSON_ORDER[L.cat] || []).find(id => !lessonPassed(id)) || L.id], op = lessonOpen(first.id);
@@ -364,19 +393,20 @@ function register(g) {
 }
 const gameById = id => App.games.find(g => g.id === id);
 const closeWinCard = () => document.querySelectorAll('.winGate').forEach(n => n.remove());
+const algSub = () => { const a = gameById('alg'), c = a && a.current ? a.current() : null; return (c ? `Chapter ${c.no} of ${CHAPS}: ${c.name}` : `All ${CHAPS} chapters done`) + (stars() ? `  ·  ${stars()} ★` : ''); };
 function tileFor(g, o = {}) {
   const locked = !isOpen(g), sub = o.sub || (g.fun ? (App.parent ? 'Free in parent mode' : funNeedsWork() ? 'Do one puzzle first' : funCost(g) ? 'Costs ' + funCost(g) + ' coins' : 'Free today') : g.folder ? (g.catSub ? g.catSub() : '') : (!App.parent && earnNeed(g) ? 'No coins yet · ' : '') + 'Level ' + shownLevel(g));
-  return el('button', { class: 'tile' + (locked ? ' lock' : '') + (o.wide ? ' wide' : ''), 'data-id': g.id, style: `background:var(--${g.color})`, onclick: () => { if (locked) return toast('Finish algebra chapter ' + g.chapter + ' to open this.', false);
+  return el('button', { class: 'tile' + (locked ? ' lock' : '') + (o.wide ? ' wide' : ''), 'data-id': g.id, style: `background:var(--${g.color})`, onclick: () => { if (locked) return toast(g.stars ? `Earn ${g.stars - stars()} more star${g.stars - stars() > 1 ? 's' : ''} to open this. ` + (bandOf() === 0 ? 'Stars come from star checks.' : 'Stars come from Extension maths.') : g.needX ? 'Pass the Extension of "Show your working" to open this.' : 'Finish algebra chapter ' + chapNo(g.chapter) + ' to open this.', false);
       // a game that does not pay yet asks first: go and learn the idea so it pays, or play it anyway for no coins
       const need = live() ? earnNeed(g) : null;
       if (need) return earnAsk(g, need, () => openGame(g, o.from));
       openGame(g, o.from); if (typeof offerStrategy === 'function') offerStrategy(g, o.from); } },
-    el('img', { src: icon(g.icon), alt: '' }), el('div', {}, el('div', { class: 'nm' }, g.name), el('div', { class: 'st' }, locked ? 'Opens after chapter ' + g.chapter : sub)));
+    el('img', { src: icon(g.icon), alt: '' }), el('div', {}, el('div', { class: 'nm' }, g.name), el('div', { class: 'st' }, locked ? (g.stars ? `Opens at ${g.stars} stars` : g.needX ? 'Opens with Extension maths' : 'Opens after chapter ' + chapNo(g.chapter)) : sub)));
 }
 let resumeTried = {};
 function showHome() {
   { const n = $('#earnNote'); if (n) n.hidden = true; }
-  if (padResolve) padResolve(null); stopSpeak(); stopClock(); closeWinCard();
+  if (padResolve) padResolve(null); stopSpeak(); stopClock(); closeWinCard(); document.body.classList.remove('ext'); document.querySelectorAll('#workBox,#banner').forEach(n => n.remove());
   App.gen = (App.gen || 0) + 1; App.cur = null; $('#game').hidden = true; const h = $('#home'); h.hidden = false; h.innerHTML = ''; h.scrollTop = 0;
   const P = players();
   if (!P.length) return setupScreen(h);
@@ -399,9 +429,10 @@ function showHome() {
     const q = quest(); if (q.ids.length) h.append(el('div', { class: 'quest' }, el('img', { src: icon('quest'), alt: '' }), el('span', {}, q.paid ? 'Today\'s bonus earned: 10 extra coins!' : `Today's bonus: finish one puzzle in each of these ${q.ids.length} and get 10 extra coins. ${q.done.length} of ${q.ids.length} done.`),
       ...q.ids.map(id => { const g = gameById(id); return g ? el('button', { class: 'q' + (q.done.includes(id) ? ' done' : ''), 'data-quest': id, onclick: () => openGame(g, g.cat ? gameById(g.cat) : null) }, (q.done.includes(id) ? '✓ ' : '▶ ') + g.name) : null; })));
   }
+  if (b === 0 && !App.parent) { const sN = stars(), ng = App.games.filter(g => g.stars && fits(g, b)).sort((x, y) => x.stars - y.stars).find(g => g.stars > sN); h.append(el('div', { class: 'card starbar', id: 'starBar', style: 'margin:12px 0' }, el('b', {}, '⭐ Stars: ' + sN), el('span', {}, ng ? `  ${ng.stars - sN} more to open the game "${ng.name}". Win stars in Counting, Adding and Add Triangles.` : '  Every arcade game is open!'))); }
   const alg = mine.find(g => g.id === 'alg');
-  if (alg) { const n = chapN(); h.append(el('div', { class: 'tiles', style: 'margin-top:16px' }, tileFor(alg, { wide: true, sub: n >= 12 ? 'All 12 chapters done' : 'Chapter ' + (n + 1) + ' of 12' + (alg.chapterName ? ': ' + alg.chapterName(n + 1) : '') }))); }
-  const open = mine.filter(g => g !== alg && isOpen(g)), next = mine.filter(g => !isOpen(g) && g.chapter === chapN() + 1), later = mine.filter(g => !isOpen(g) && g.chapter > chapN() + 1);
+  if (alg) { const n = chapN(); h.append(el('div', { class: 'tiles', style: 'margin-top:16px' }, tileFor(alg, { wide: true, sub: algSub() }))); }
+  const open = mine.filter(g => g !== alg && isOpen(g)), next = mine.filter(g => !isOpen(g) && (g.stars ? g.stars <= stars() + 2 : g.chapter === chapN() + 1)), later = mine.filter(g => !isOpen(g) && !next.includes(g) && (g.stars || g.chapter > chapN() + 1));
   for (const gr of GROUPS) {
     const L = open.filter(g => g.group === gr); if (!L.length) continue;
     h.append(el('h2', {}, gr === 'Fun games' ? 'Fun games' : gr === 'Categories' ? 'Learning' : gr)); h.append(el('div', { class: 'tiles' }, L.map(g => tileFor(g))));
@@ -434,7 +465,7 @@ function openGame(g, from, resume) {
     // which level one item on this board comes from: mostly the dial's level, sometimes the next one up, and about one in four from below as revision
     // a delayed step that is dropped if the board has been replaced or left in the meantime
     after(fn, ms) { const g0 = App.gen; return setTimeout(() => { if (App.gen === g0) fn(); }, ms); },
-    pickLevel() { const r = Math.random(); if (ctx.level > 0 && r < 0.25) return { l: RI(0, ctx.level - 1), rev: true }; if (ctx.level < nl - 1 && Math.random() < ctx.frac) return { l: ctx.level + 1, rev: false }; return { l: ctx.level, rev: false }; },
+    pickLevel() { if (ctx.star != null) return { l: ctx.star, rev: false }; const r = Math.random(); if (ctx.level > 0 && r < 0.25) return { l: RI(0, ctx.level - 1), rev: true }; if (ctx.level < Math.min(nl, levelLimit(g)) - 1 && Math.random() < ctx.frac) return { l: ctx.level + 1, rev: false }; return { l: ctx.level, rev: false }; },
     // pay for n right answers. Wrong answers never cost anything
     earn(n = 1, o = {}) {
       track(g.id, 'right', n); if (o.key) { trackMiss(o.key, -1); Facts.note(o.key, true); }
@@ -442,17 +473,25 @@ function openGame(g, from, resume) {
       if (!ctx.pays) return 0;
       const c = (o.coins != null ? o.coins : (o.l != null ? o.l : ctx.level) + 1) * n; ctx.coinsHere += c; return addCoins(c);
     },
-    miss(key) { ctx.wrongs++; track(g.id, 'wrong'); if (key) { trackMiss(key); Facts.note(key, false); } },
+    miss(key) { ctx.wrongs++; ctx._qm = true; track(g.id, 'wrong'); if (key) { trackMiss(key); Facts.note(key, false); } },
     // for games with a Check button: each newly right answer pays once; wrong ones only count on the first check
     grade(ok, bad) { if (!ctx.checked && bad) { track(g.id, 'wrong', bad); ctx.wrongs += bad; } ctx.checked = true; const inc = ok - ctx._best; if (inc > 0) { ctx._best = ok; ctx.earn(inc); } },
     win(msg) {
       if (ctx.won) return; ctx.won = true; { const u = $('#progress u'); if (u) u.style.width = '100%'; } store.set('open', null); const T = (Date.now() - ctx.t0) / 1000;
       confetti(); toast(msg || pick(CHEERS)); track(g.id, 'wins');
+      if (ctx.star != null && live()) {
+        // a star check: ten questions at one level (or one triangle board) with few slips earns that level's star, once
+        const L = ctx.star, right = ctx._sr != null ? ctx._sr : null, pass = right != null ? right >= 8 : ctx.wrongs <= 2; ctx.star = null;
+        if (pass) { const before = stars(), o = starDone(); o[g.id + '|' + L] = dayKey(); store.set('lstar', o); const ng = App.games.find(x => x.stars && x.stars > before && x.stars <= stars() && fits(x, b));
+          msg = 'You got a star!'; sfx('fan'); speak(ng ? 'You got a star! A new game is open!' : 'You got a star!'); banner('⭐ A STAR!', ng ? 'New game unlocked: ' + ng.name + '!' : `You have ${stars()} star${stars() === 1 ? '' : 's'}.`, { cls: 'gold', coins: true, ms: 2600 }); setTimeout(() => addCoins(10), 1200); }
+        else { msg = right != null ? `${right} out of 10. Nearly a star!` : 'Nearly a star!'; speak('Nearly a star. You can try again.'); toast(msg + ' You need 8. Try again any time.', false); }
+        ctx._starMsg = msg;
+      }
       if (!g.fun && live()) {
         if (!g.noBonus && ctx.pays) { const bonus = 2 * (ctx.level + 1); ctx.coinsHere += bonus; setTimeout(() => addCoins(bonus), 500); }
         const key = g.id + '|' + ctx.level, tm = store.get('tm', {}), med = (tm[key] || []).length >= 2 ? median(tm[key]) : 0;
         if (ctx.timed) clockWon(key, T); else if (clockT === 0 && ctx.clockLost) { }
-        if (ctx.manual == null && !g.noDial) {
+        if (ctx.manual == null && !g.noDial && !ctx._wasStar) {
           const bc = store.get('bc', {}), n = bc[g.id] || 0; bc[g.id] = n + 1; store.set('bc', bc);
           const clean = ctx.wrongs === 0, d = ctx.wrongs >= 3 ? -0.2 : clean ? (n < 3 ? 1 : med && T < med ? 0.3 : 0.1) : ctx.wrongs === 1 ? 0.05 : 0;
           const before = shownLevel(g); dialSet(g, dialGet(g) + d); if (shownLevel(g) > before) setTimeout(() => toast('Level ' + shownLevel(g) + '! The next one is harder.'), 1900);
@@ -470,7 +509,7 @@ function openGame(g, from, resume) {
   // finishing a board is announced by a card in the middle of the screen, not just a passing message
   function winCard(msg) {
     closeWinCard(); const gate = el('div', { class: 'gate winGate' }), shut = () => gate.remove(), more = g.winMore;
-    gate.append(el('div', { class: 'card', style: 'max-width:460px;text-align:center' }, el('img', { src: icon('trophy'), alt: '', style: 'width:110px;height:110px' }), el('h3', { style: 'font-size:30px;margin:4px 0' }, g.fun ? (msg || 'Game over') : 'Puzzle finished!'),
+    gate.append(el('div', { class: 'card', style: 'max-width:460px;text-align:center' }, el('img', { src: icon('trophy'), alt: '', style: 'width:110px;height:110px' }), el('h3', { style: 'font-size:30px;margin:4px 0' }, g.fun ? (msg || 'Game over') : ctx._starMsg || 'Puzzle finished!'),
       !g.fun && live() && ctx.coinsHere ? el('p', { class: 'big', style: 'margin:6px 0 12px' }, el('span', { class: 'coin' }, el('i'), el('b', {}, '+' + ctx.coinsHere)), ' coins from this puzzle') : null,
       el('div', { class: 'row', style: 'justify-content:center' }, el('button', { class: 'pill g', id: 'wcNext', style: 'font-size:22px;padding:12px 22px', onclick: () => { shut(); go(false); } }, g.fun ? 'Play again ▶' : 'Next puzzle ▶'), el('button', { class: 'pill s', id: 'wcStay', onclick: shut }, more || 'Look at it'), el('button', { class: 'pill s', id: 'wcHome', onclick: () => { shut(); back(); } }, '◀ Home'))));
     gate.onpointerdown = e => { if (e.target === gate) shut(); }; document.body.append(gate);
@@ -515,9 +554,14 @@ function openGame(g, from, resume) {
     ctx.stage.innerHTML = ''; ctx.stage.scrollTop = 0; ctx.setCheck(null); ctx._new = null; ctx.prompt = ''; ctx.wrongs = 0; ctx.checked = false; ctx.got = 0; ctx.total = 0; ctx.won = false; ctx.coinsHere = 0; ctx.clockLost = false; ctx._skip = 0; ctx._best = 0; ctx._inst = ''; ctx._seen = null; ctx.touched = false; ctx.stage.onpointerdown = () => { ctx.touched = true; }; ctx.t0 = 0; ctx._logged = false; ctx.act = 0; ctx.lastAct = Date.now(); App.tick = () => { const n = Date.now(); ctx.act += Math.min(45000, n - ctx.lastAct); ctx.lastAct = n; };
     if (keep) { ctx.level = Math.min(keep.level, nl - 1); ctx.frac = keep.frac || 0; ctx.seed = keep.seed; ctx._skip = keep.got; }
     else { const d = ctx.manual != null ? ctx.manual + 1 : dialGet(g); ctx.level = Math.min(nl - 1, Math.floor(d) - 1); ctx.frac = d - Math.floor(d); ctx.seed = (Math.random() * 4294967296) >>> 0; }
+    // ages 5 and 6: each level of a few games has a star to win. The lowest level without one, up to where the child is playing, is on offer
+    const starAt = b === 0 && g.starCheck && live() && !keep ? (() => { const d = Math.min(nl - 1, Math.floor(dialGet(g)) - 1), o = starDone(); for (let L = 0; L <= d; L++) if (!o[g.id + '|' + L]) return L; return null; })() : null;
+    ctx._wasStar = ctx.star != null; ctx._starMsg = ''; ctx._sr = null; ctx._qm = false; if (ctx.star != null) { ctx.level = ctx.star; ctx.frac = 0; }
     const lv = $('#levels'); lv.innerHTML = '';
     if ((App.parent || g.fun) && nl > 1) names.forEach((name, i) => lv.append(el('button', { class: 'chip' + (i === ctx.level ? ' on' : ''), onclick: () => { ctx.manual = i; if (g.fun) store.set('fl_' + g.id, i); start(); } }, name)));
+    else if (ctx.star != null) lv.append(el('span', { class: 'chip on', id: 'starChip', style: 'background:#ffd43b;color:#5c3d00' }, '⭐ Star check: ' + names[ctx.star]), el('button', { class: 'chip', id: 'starStop', onclick: () => { ctx.star = null; start(); } }, 'Stop the star check'));
     else if (!g.fun && !g.folder && nl > 1) lv.append(el('span', { class: 'chip on' }, (store.get('mast', {})[ckey()] ? '🏅 ' : '') + 'Level ' + (ctx.level + 1) + (names[ctx.level] ? ': ' + names[ctx.level] : '')));
+    if (starAt != null && ctx.star == null && !App.parent) lv.append(el('button', { class: 'pill gold', id: 'starGo', style: 'padding:6px 14px', onclick: () => { ctx.star = starAt; sfx('up'); speak('Star check! Get eight right for a star.'); start(); } }, '⭐ Try for a star: ' + names[starAt]));
     $('#btnNew').hidden = !!g.noNew; $('#btnNew').textContent = PHONE ? '🔄 New' : '🔄 New puzzle';
     { // a game whose idea has not been learned yet can be played, but pays nothing, and says how to switch coins on
       const need = live() ? earnNeed(g) : null; ctx.pays = !need; document.querySelectorAll('#game .coinSlot').forEach(n => n.classList.toggle('off', !!need)); let note = $('#earnNote'); if (!note) { note = el('div', { id: 'earnNote' }); $('#stage').before(note); } note.hidden = !need; note.innerHTML = '';

@@ -4,8 +4,9 @@ const LITTLE = 'My games';
 const NUMWORD = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
 const YES = ['Yes!', 'Great!', 'You got it!', 'Super!', 'Well done!'];
 function rounds(ctx, total, make) {
-  let i = 0; ctx.goal(total);
+  if (ctx.star != null) { total = 10; ctx._sr = 0; } let i = 0; ctx.goal(total);
   const next = () => {
+    if (ctx._sr != null && i > 0 && !ctx._qm) ctx._sr++; ctx._qm = false;
     ctx.stage.innerHTML = '';
     if (i >= total) { ctx.prompt = ''; ctx.stage.append(el('div', { class: 'card', style: 'text-align:center' }, el('img', { src: icon('trophy'), alt: '', style: 'width:120px' }), el('h3', {}, 'All done!'))); ctx.status('Great job!'); speak('Great job!'); ctx.win(); return; }
     i++; const page = el('div', { class: 'page kid' }); ctx.stage.append(page); freshRound(ctx, page, () => make(page, i, next)); ctx.status(`Question ${i} of ${total}`);
@@ -30,7 +31,7 @@ function framePos(i, x0 = 40) { const f = Math.floor(i / 10), k = i % 10; return
 function drawFrames(svg, frames) { for (let f = 0; f < frames; f++) for (let k = 0; k < 10; k++) svg.append(sv('rect', { x: 40 + f * 480 + (k % 5) * 86, y: 60 + Math.floor(k / 5) * 86, width: 86, height: 86, fill: '#fff', stroke: '#adb5bd', 'stroke-width': 3 })); }
 
 register({
-  id: 'count', name: 'Counting', icon: 'count', group: LITTLE, bands: [0], levels: ['To 5', 'To 10', 'To 20', 'Counting on and back', 'In 2s and 10s'],
+  id: 'count', name: 'Counting', icon: 'count', group: LITTLE, bands: [0], starCheck: true, levels: ['To 5', 'To 10', 'To 20', 'Counting on and back', 'In 2s and 10s'],
   start(ctx) {
     const EM0 = 0, EM = ['🍎', '⭐', '🐞', '🌸', '🐟', '🎈', '🍪', '🦋'];
     rounds(ctx, 5, (page, i, next) => {
@@ -67,7 +68,7 @@ register({
 });
 
 register({
-  id: 'add', name: 'Adding', icon: 'add', group: LITTLE, bands: [0], levels: ['To 5', 'To 10', 'To 18', 'Missing number', 'Taking away'],
+  id: 'add', name: 'Adding', icon: 'add', group: LITTLE, bands: [0], starCheck: true, levels: ['To 5', 'To 10', 'To 18', 'Missing number', 'Taking away'],
   start(ctx) {
     const seen = new Set();
     const gen = lv => {

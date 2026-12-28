@@ -93,7 +93,7 @@ function runLesson(ctx, id) {
       say(t) { if (ctx.band === 0) speak(t); },
       need(n = 1) { need += n; },                       // this page has n things to do before Next opens
       ok() { done++; if (done >= need) { unlock(); if (!free) toast(pick(['Yes!', 'That is it!', 'Good!', 'Right!'])); } },
-      wrong(node, msg) { wrong++; if (node) shakeEl(node); toast(msg || 'Not that one. Have another look.', false); },
+      wrong(node, msg) { wrong++; if (node) shakeEl(node); if (node || msg) toast(msg || 'Not that one. Have another look.', false); },
       good(t) { const n = el('div', { class: 'explain' }); n.innerHTML = t; body.append(n); body.scrollTop = body.scrollHeight; return n; },
       // a number to type: label, the right answer, then what to show once it is right
       ask(label, ans, then) { P.need(); const b = el('span', { class: 'bx in', 'data-ask': ans }, '?'), row = el('div', { class: 'eq', style: 'justify-content:center;display:flex;align-items:center;gap:10px;flex-wrap:wrap' }); const lb = el('span', {}); lb.innerHTML = label; row.append(lb, b); body.append(row); let fin = false;

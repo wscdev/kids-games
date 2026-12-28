@@ -235,6 +235,70 @@ function algRounds(ctx, N, make) {
   const page = el('div', { class: 'page kid' }); ctx.stage.append(page); ctx.goal(N); let i = 0;
   (function next() { page.innerHTML = ''; if (i === N) return ctx.win(); ctx.status(`Puzzle ${i + 1} of ${N}`); let tries = 0, fin = false; const P = ctx.pickLevel(); freshRound(ctx, page, () => make(page, P.l, (ok, shown) => { if (fin) return; if (ok) { fin = true; if (!tries) ctx.earn(1, { l: P.l }); else ctx.got++; i++; toast(shown ? 'On to the next one.' : pick(CHEERS)); ctx.after(next, shown ? 400 : 900); } else { tries++; ctx.miss(); whyHint(ctx, page, tries); } })); })();
 }
+// ================= written working
+// The child writes every line of the working themselves, with a keypad of x, digits, signs and =. For x + 7 − 2 = 20 that is:
+//   x + 7 − 2 + 2 = 20 + 2      do the same thing to both sides (the whole line is written out)
+//   x + 7 = 22                   tidy up
+//   x + 7 − 7 = 22 − 7
+//   x = 15
+//   15 + 7 − 2 = 20              check: the first line again, with the answer in place of x
+// A line is judged when Enter is pressed, and a wrong line is told why. Nothing is lost for a slip: the line stays to be corrected.
+// spec = { mul: 3 or 0, terms: [['+', 7], ['−', 2]], total: 20 }; done() runs when the check line is written.
+function workingOut(host, spec, done, o = {}) {
+  const INV = { '+': '−', '−': '+', '×': '÷' }, x0 = (() => { let v = spec.total; spec.terms.forEach(([op, n]) => v = op === '+' ? v - n : v + n); return spec.mul ? v / spec.mul : v; })();
+  let mul = spec.mul || 0, terms = spec.terms.map(t => t.slice()), right = spec.total, phase = 'do', pend = null, typed = [], misses = 0, over = false;
+  const leftToks = (m, ts) => ['x'].concat(m ? ['×', String(m)] : [], ...ts.map(([op, n]) => [op, String(n)])), first = leftToks(mul, terms).concat(['=', String(right)]);
+  const show = toks => toks.join(' '), val = (v, [op, n]) => op === '+' ? v + n : op === '−' ? v - n : op === '×' ? v * n : v / n;
+  // every line that would be right at this point (a child may undo the plus and minus terms in any order)
+  const wanted = () => {
+    if (phase === 'check') return [first.map(t => t === 'x' ? String(x0) : t)];
+    if (phase === 'tidy') return [leftToks(pend.mul, pend.terms).concat(['=', String(pend.right)])];
+    const L = leftToks(mul, terms), steps = terms.length ? terms.map(([op, n]) => [INV[op], n]) : mul ? [['÷', mul]] : [];
+    return steps.map(([op, n]) => L.concat([op, String(n), '=', String(right), op, String(n)]));
+  };
+  const box = el('div', { class: 'work' }), lines = el('div', { class: 'wlines' }), cur = el('div', { class: 'wline cur' }), tip = el('div', { class: 'wtip' }), msg = el('div', { class: 'wmsg' }), keys = el('div', { class: 'wkeys', id: 'wkKeys' }); host.append(box); box.append(lines, tip, cur, msg, keys);
+  const addLine = (toks, cls, note) => { const l = el('div', { class: 'wline ' + (cls || '') }, eqNode(show(toks), null, 'sm')); if (note) l.append(el('span', { class: 'wnote' }, note)); lines.append(l); };
+  const draw = () => { cur.innerHTML = ''; cur.append(typed.length ? eqNode(show(typed), null, 'sm') : el('span', { class: 'wghost' }, 'write the line here'), el('i', { class: 'wcaret' }));
+    tip.textContent = phase === 'do' ? 'Do the same thing to both sides. Write the whole line.' : phase === 'tidy' ? 'Now tidy up: work out each side and write what is left.' : `Check it. Write the first line again with ${x0} in place of x.`; };
+  const press = k => { if (over) return; msg.textContent = '';
+    if (k === '⌫') typed.pop(); else if (/\d/.test(k) && typed.length && /^\d+$/.test(typed[typed.length - 1]) && typed[typed.length - 1].length < 3) typed[typed.length - 1] += k; else if (typed.length < 16) typed.push(k);
+    draw(); };
+  // why a wrong line is wrong, in the child's terms
+  const explain = () => {
+    const eq = typed.indexOf('='), T = typed, L = eq < 0 ? T : T.slice(0, eq), R = eq < 0 ? [] : T.slice(eq + 1), same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]), starts = (a, b) => b.every((v, i) => a[i] === v);
+    if (eq < 0 || !L.length || !R.length || T.filter(t => t === '=').length > 1) return 'A line needs a left side, one = sign, and a right side.';
+    if (phase === 'check') return `Write the first line again, but with ${x0} where the x was: ${x0} ${first.slice(1, first.indexOf('=')).join(' ')} = …`;
+    const cl = leftToks(mul, terms), cr = [String(right)];
+    if (phase === 'tidy') { const w = wanted()[0], wl = w.slice(0, w.indexOf('=')), st = pend.step;
+      if (!same(L, wl)) return st[0] === '÷' ? `× ${st[1]} and ÷ ${st[1]} undo each other, so both go. Only x is left on this side.` : `${INV[st[0]]} ${st[1]} and ${st[0]} ${st[1]} undo each other, so both go. Write what is left on the left side.`;
+      if (R.length !== 1) return `Work the right side out: ${right} ${st[0]} ${st[1]} is one number.`; return `${right} ${st[0]} ${st[1]} is not ${R[0]}. Work it out again.`; }
+    if (same(L, cl) || (!starts(L, cl) && L[0] === 'x' && L.length < cl.length)) return 'Write the step first. Copy the line, then put what you are doing at the end of both sides.';
+    if (!starts(L, cl)) return `Copy the left side exactly as it is: ${show(cl)}. Then add your step at the end.`;
+    if (!starts(R, cr)) return `Copy the right side as it is: ${right}. Then add the same step at the end.`;
+    const el2 = L.slice(cl.length), er = R.slice(1);
+    if (!er.length) return `You did ${show(el2)} on the left. Do the same on the right side too.`;
+    if (!same(el2, er)) return `You wrote ${show(el2)} on the left and ${show(er)} on the right. Do the same to both sides.`;
+    if (el2.length !== 2 || !/^[+−×÷]$/.test(el2[0]) || !/^\d+$/.test(el2[1])) return 'A step is one sign and one number, such as + 2.';
+    if (terms.length && (el2[0] === '÷' || el2[0] === '×')) return 'Undo the plus and take away first. The times is undone last.';
+    return `${show(el2)} keeps it balanced, but it does not undo anything here. Pick a number you want to get rid of, and do the opposite.`;
+  };
+  const enter = () => { if (over || !typed.length) return; const W = wanted(), hit = W.findIndex(w => w.length === typed.length && w.every((t, i) => t === typed[i]));
+    if (hit < 0) { misses++; o.miss && o.miss(); shakeEl(cur); msg.textContent = explain(); if (misses >= 2 && !box.querySelector('#wkShow')) msg.after(el('button', { class: 'pill s', id: 'wkShow', style: 'margin:4px auto;display:block', onclick: () => { typed = wanted()[0].slice(); draw(); msg.textContent = 'This is the line. Read it, then press Enter.'; } }, 'Show me this line')); return; }
+    misses = 0; { const s = box.querySelector('#wkShow'); if (s) s.remove(); } msg.textContent = '';
+    if (phase === 'do') { const st = [typed[typed.length - 2], +typed[typed.length - 1]]; addLine(typed, '', st[0] + ' ' + st[1] + ' on both sides');
+      if (st[0] === '÷') pend = { mul: 0, terms: [], right: right / st[1], step: st }; else { const i = terms.findIndex(([op, n]) => INV[op] === st[0] && n === st[1]); pend = { mul, terms: terms.filter((_, j) => j !== i), right: val(right, st), step: st }; }
+      phase = 'tidy'; }
+    else if (phase === 'tidy') { addLine(typed, pend.terms.length || pend.mul ? '' : 'ans'); mul = pend.mul; terms = pend.terms; right = pend.right; pend = null; phase = terms.length || mul ? 'do' : 'check'; }
+    else { addLine(typed.concat(['✓']), 'chk'); over = true; cur.remove(); tip.remove(); keys.remove(); msg.textContent = ''; box.append(el('div', { class: 'explain' }, `x = ${x0}, and the check works. That is how working is written.`)); return done(); }
+    typed = []; draw(); lines.scrollTop = lines.scrollHeight; };
+  // three rows of six, so the whole keypad and the line being written fit on a phone without scrolling
+  const KS = ['x', '7', '8', '9', '+', '⌫', '=', '4', '5', '6', '−', spec.mul ? '×' : '', '0', '1', '2', '3', spec.mul ? '÷' : '', ''];
+  KS.forEach(k => keys.append(!k ? el('span') : el('button', { class: 'key wk' + (k === '⌫' ? ' del' : /\d/.test(k) ? '' : ' op'), 'data-wk': k === '⌫' ? 'del' : k, onclick: () => press(k) }, k))); keys.append(el('button', { class: 'pill g', id: 'wkEnter', onclick: enter }, '✓ Enter line'));
+  addLine(first, 'first'); draw();
+  // for the automatic player and the tests: the next right line, typing a whole line, pressing one key
+  window.__work = { next: () => wanted()[0].slice(), type: toks => { typed = toks.slice(); draw(); enter(); }, done: () => over, msg: () => msg.textContent };
+}
+
 const numAsk = (page, label, ans, done) => { window.__ans = ans; const b = el('span', { class: 'bx in', id: 'ansBox' }, '?'); b.onclick = async () => { const v = await askInput('num', '', 3); if (v == null || v === '') return; b.textContent = v; const ok = +v === ans; b.className = 'bx in ' + (ok ? 'good' : 'bad'); if (!ok) { shakeEl(b); toast('Not that one. Try again!', false); } done(ok); }; page.append(el('div', { class: 'eq', style: 'margin:14px 0' }, el('span', { html: rich(label) }), b)); };
 register({
   id: 'balance', name: 'Balance', icon: 'balance', group: 'Algebra', chapter: 2, levels: ['A box and a few', 'Bigger numbers', 'Two boxes', 'Boxes on both sides', 'Lots of boxes'],
@@ -289,15 +353,19 @@ register({
   id: 'mystery', name: 'Mystery number', icon: 'mystery', group: 'Algebra', chapter: 4, levels: ['One step', 'One step, bigger', 'Two steps', 'Two steps with times', 'Three steps'],
   start(ctx) {
     algRounds(ctx, 5, (page, lv, done) => {
-      const x = RI(2, lv < 1 ? 10 : 12), steps = [], back = [], n = lv < 2 ? 1 : lv < 4 ? 2 : 3; let v = x;
+      const x = RI(2, lv < 1 ? 10 : 12), steps = [], back = [], n = lv < 2 ? 1 : lv < 4 ? 2 : 3; let v = x; const spec = { mul: 0, terms: [], total: 0 };
       for (let s = 0; s < n; s++) {
         const canMul = lv >= 3 && s === 0, op = canMul ? '×' : pick(v > 4 ? ['+', '−'] : ['+']), k = op === '×' ? RI(2, 4) : RI(1, op === '−' ? Math.min(9, v - 1) : 9);
         { const was = v, now = op === '+' ? v + k : op === '−' ? v - k : v * k; back.unshift(op === '+' ? `Undo "add ${k}": ${now} − ${k} = ${was}.` : op === '−' ? `Undo "take away ${k}": ${now} + ${k} = ${was}.` : `Undo "times ${k}": ${now} shared into ${k} is ${was}.`); }
+        if (op === '×') spec.mul = k; else spec.terms.push([op, k]);
         v = op === '+' ? v + k : op === '−' ? v - k : v * k; steps.push(op === '+' ? `I add ${k}.` : op === '−' ? `I take away ${k}.` : k === 2 ? 'I double it.' : `I times it by ${k}.`);
       }
       page.append(el('img', { src: icon('mystery'), alt: '', style: 'width:120px' }), el('h2', { class: 'bigq' }, 'I am thinking of a number.'), el('p', { class: 'big', style: 'font-size:28px' }, steps.join(' ') + ` Now I have ${v}.`), el('p', { class: 'sub' }, 'Work backwards: undo the last thing first.'));
-      ctx.why = () => `Start from ${v} and go backwards. ` + back.join(' ');
-      numAsk(page, 'My number was', x, done);
+      spec.total = v; ctx.why = () => `Start from ${v} and go backwards. ` + back.join(' ');
+      if (n < 2) return numAsk(page, 'My number was', x, done);
+      // more than one step: the child writes the working, line by line. Slips are corrected as they go and do not cost the puzzle its coins.
+      page.querySelector('.sub').textContent = 'Call my number x. Here is what I did, written as one line. Undo it step by step, writing every line.';
+      workingOut(page, spec, () => done(true), { miss: () => ctx.miss() }); window.__ans = x;
     });
   }
 });

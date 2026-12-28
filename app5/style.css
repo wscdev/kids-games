@@ -285,3 +285,27 @@ body.night .lfoot{background:rgba(0,0,0,.25)}
 #game .coinSlot.off .coin,.gate .coinSlot.off .coin{filter:grayscale(1);opacity:.5}
 #game .coinSlot.off::before,.gate .coinSlot.off::before{content:'';position:absolute;left:-4px;right:-4px;top:50%;height:4px;margin-top:-2px;background:#e03131;border-radius:2px;transform:rotate(-14deg);z-index:2;pointer-events:none}
 #game .coinSlot.off::after{content:'no coins here';position:absolute;left:50%;top:100%;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:800;color:#e03131;pointer-events:none}
+
+/* written working: lined paper, the child's own line, and a keypad of x, digits and signs */
+.work{max-width:560px;margin:8px auto;text-align:left}
+.wlines{max-height:34vh;overflow-y:auto;background:#fffdf5;border:2px solid #e9e2cf;border-radius:14px;padding:6px 14px;background-image:repeating-linear-gradient(#fffdf5,#fffdf5 43px,#d0ebff 44px)}
+.wline{min-height:44px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.wline.first .eq{color:#5f3dc4}.wline.ans .eq{color:#2b8a3e}.wline.chk .eq{color:#2b8a3e}
+.wnote{font-size:14px;font-weight:700;color:#e8590c;margin-left:auto}
+.wtip{font-weight:800;margin:8px 4px 4px;color:#1864ab}
+.wline.cur{background:#fff;border:3px solid #7048e8;border-radius:12px;padding:2px 12px;min-height:52px}
+.wghost{color:#adb5bd;font-weight:700;font-size:17px;letter-spacing:0;text-transform:none}
+.wcaret{display:inline-block;width:3px;height:30px;background:#7048e8;animation:wblink 1s steps(2) infinite}
+@keyframes wblink{50%{opacity:0}}
+.wmsg{min-height:22px;margin:6px 4px;font-weight:700;color:#c92a2a}
+.wkeys{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;max-width:520px;margin:6px auto 0}
+.wkeys .key.wk{width:auto}.wkeys .key.op{background:#fff3bf;color:#a15c00;box-shadow:0 3px 0 #ffd43b}.wkeys .key.del{background:#ffe3e3;color:#c92a2a;box-shadow:0 3px 0 #ffa8a8}
+.wkeys #wkEnter{grid-column:1 / -1;font-size:20px;padding:10px}
+.phone .wkeys .key.wk{height:46px;font-size:24px}
+.phone .wnote{display:none}
+.phone .wline{min-height:38px}.phone .wlines{background-image:none}
+.phone .wline.cur{min-height:46px}
+.wtip{font-size:15px}
+/* in a lesson the Next row is at the bottom, so messages sit above it */
+body:has(.lwrap) #toast{bottom:96px}
+body.night .wlines{background:#fffdf5;color:#212529}body.night .wline.cur{color:#212529}

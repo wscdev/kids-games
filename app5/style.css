@@ -338,3 +338,7 @@ body.ext #stage{background:radial-gradient(circle at 50% 0,#3b2f73 0,#1b1642 70%
 .phone .wline .wnote{display:inline}.phone .key.sk{width:54px;height:42px;font-size:24px}
 .arc{display:block;margin:0 auto;border-radius:18px;background:#0b1026;touch-action:none;max-width:100%;box-shadow:0 6px 22px rgba(0,0,0,.35)}
 .arcbar{display:flex;justify-content:center;gap:18px;align-items:center;font-weight:800;font-size:20px;margin:6px 0;flex-wrap:wrap}
+.slow{position:fixed;inset:0;z-index:60;background:rgba(255,255,255,.82);display:flex;align-items:center;justify-content:center;touch-action:none}
+.slowc{background:#fff;border:4px solid #f59f00;border-radius:22px;padding:18px 26px;max-width:min(92vw,520px);text-align:center;font-size:22px;font-weight:700;box-shadow:0 8px 30px rgba(0,0,0,.25)}
+.slowc p{margin:8px 0}.slowt{font-size:32px;font-weight:900;color:#d9480f}.slown{font-size:64px;font-weight:900;color:#1c7ed6;line-height:1}
+.xnew{font-size:22px}

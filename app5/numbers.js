@@ -39,9 +39,19 @@ function triangleUI(ctx, L, drawVal, what) {
   const gT = sv('g'), gC = sv('g'); svg.append(gT, gC);
   const circ = {}, done = new Set(), total = L.planted.length; let sel = [], found = 0, busy = false; ctx.goal(total);
   const metaOf = t => (L.meta && L.meta[L.planted.indexOf(t)]) || {};
+  // ages 5 and 6: two wrong goes in a row means guessing. The board stops for ten seconds and shows why the last go did not work,
+  // and it stops again after every further wrong go until one is right. No coins are lost
+  let streak = 0;
+  const slowDown = why => {
+    if (ctx.band !== 0 || ++streak < 2) return false; busy = true; let left = 10;
+    const num = el('div', { class: 'slown' }, '10'), box = el('div', { class: 'slow', id: 'slowBox' }, el('div', { class: 'slowc' }, el('div', { class: 'slowt' }, '✋ Slow down'), el('p', {}, why), el('p', {}, L.missing ? 'Look at the two numbers you can see. Work it out before you write.' : 'Pick two numbers. Add them up. Then look for the answer next to them.'), num));
+    ctx.stage.append(box); speak('Slow down. ' + why + (L.missing ? ' Work it out before you write.' : ' Pick two numbers. Add them up. Then look for the answer next to them.'));
+    const tick = () => { if (!box.isConnected) return; if (--left <= 0) { box.remove(); sel = []; busy = false; paint(); return; } num.textContent = left; ctx.after(tick, 1000); }; ctx.after(tick, 1000);
+    return true;
+  };
   const show = () => ctx.status(L.missing ? `Filled ${found} of ${total}.  Tap a dotted circle and write the missing number.` : `Found ${found} of ${total}.  Tap three touching ${what}.` + (L.shared ? '  A number can belong to two triangles.' : ''));
   const mark = t => {
-    done.add(t); const col = PAL[found % PAL.length], pts = t.map(pos), cx = (pts[0][0] + pts[1][0] + pts[2][0]) / 3, cy = (pts[0][1] + pts[1][1] + pts[2][1]) / 3;
+    streak = 0; done.add(t); const col = PAL[found % PAL.length], pts = t.map(pos), cx = (pts[0][0] + pts[1][0] + pts[2][0]) / 3, cy = (pts[0][1] + pts[1][1] + pts[2][1]) / 3;
     gT.append(sv('polygon', { class: 'fade', points: pts.map(p => [cx + (p[0] - cx) * 1.55, cy + (p[1] - cy) * 1.55].join(',')).join(' '), fill: col, 'fill-opacity': .28, stroke: col, 'stroke-width': 9, 'stroke-linejoin': 'round' }));
     t.forEach(z => circ[z].setAttribute('stroke', col)); found++; const m = metaOf(t); ctx.earn(1, { l: m.l, key: m.key }); show(); toast(pick(CHEERS));
     if (found === total) ctx.win('You found them all!');
@@ -61,7 +71,7 @@ function triangleUI(ctx, L, drawVal, what) {
       if (t) tap(g, async () => {
         if (done.has(t) || busy) return; const v = await askInput('num', '', 3); if (v == null || v === '') return;
         if (+v === L.val[q]) { inner.textContent = v; inner.setAttribute('fill', '#343a40'); cc.removeAttribute('stroke-dasharray'); mark(t); }
-        else { ctx.miss(metaOf(t).key); shakeEl(svg); toast('Not that one. Try again!', false); }
+        else { ctx.miss(metaOf(t).key); shakeEl(svg); if (!slowDown(`${v} does not fit this triangle.`)) toast('Not that one. Try again!', false); }
       });
       continue;
     }
@@ -72,7 +82,10 @@ function triangleUI(ctx, L, drawVal, what) {
       if (sel.length === 3) {
         const t = L.tris.find(t => sel.every(z => t.includes(z)));
         if (t && L.planted.includes(t) && !done.has(t)) { mark(t); sel = []; paint(); }
-        else { ctx.miss(); busy = true; shakeEl(svg); toast(t ? 'Those do not work. Try again!' : 'They must all touch each other.', false); ctx.after(() => { sel = []; busy = false; paint(); }, 450); }
+        else {
+          ctx.miss(); busy = true; shakeEl(svg); const v = sel.map(z => L.val[z]).sort((a, b) => a - b), why = !t ? 'Those three do not all touch each other.' : typeof v[0] === 'number' ? `${v[0]} + ${v[1]} is ${v[0] + v[1]}, not ${v[2]}.` : 'Those three do not work.';
+          if (!slowDown(why)) { toast(t ? 'Those do not work. Try again!' : 'They must all touch each other.', false); ctx.after(() => { sel = []; busy = false; paint(); }, 450); }
+        }
       }
     });
   }

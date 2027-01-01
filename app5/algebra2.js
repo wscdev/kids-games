@@ -143,6 +143,16 @@ function extGen(u) {
   if (u.id === 'W') return { slip: 1 };
   return chapGen(u.n, 3);
 }
+// what is new in an Extension, with one worked example, shown before the first question. Chapters not listed here only get harder numbers
+const EXT_NEW = {
+  1: { t: 'Two new things. The total can come <b>first</b>, and the box can be the number you <b>start</b> with.', ex: [['12 = [?] + 5', 'Read it as: something and 5 make 12. 12 − 5 = 7, so the box is 7.'], ['[?] − 4 = 9', 'Taking 4 away left 9. Put the 4 back: 9 + 4 = 13, so the box is 13.']] },
+  2: { t: 'New here: <b>two boxes</b> on one side. Boxes that look the same hide the same number.', ex: [['[?:o] + [?:o] + 3 = 11', 'Take 3 from both sides: the two boxes weigh 8. Share 8 between two boxes: each one is 4.']] },
+  3: { t: 'New here: the letter can be on the <b>right</b> of the equals sign. It means just the same.', ex: [['15 = 8 + x', '8 and what make 15? 15 − 8 = 7, so x = 7.']] },
+  4: { t: 'New here: {x} is the part being <b>taken away</b>. You are not undoing a take away. You are finding what was taken.', ex: [['12 − x = 5', '12 take away something leaves 5. The something is 12 − 5 = 7. Check: 12 − 7 = 5.']] },
+  10: { t: 'New here: a number in front of {x}. <b>3x</b> means three lots of {x}.', ex: [['3x > 18', '3 × 6 is exactly 18. So {x} must be more than 6. The smallest whole number it can be is 7.']] },
+  11: { t: 'New here: points on a grid. A point has two numbers: <b>across first, then up</b>.', ex: [['', 'Start at (0, 0). Go 3 across and 2 up. Across comes first, so {x} = 3. Up comes second, so {y} = 2. The point is (3, 2).']] },
+  W: { t: 'New here: <b>you are the teacher</b>. Somebody else wrote the working. Check it one line at a time. Press ✓ if the line is right, ✗ if it has a slip.', ex: [['x + 5 − 5 = 12 − 4', 'This line has a slip. The left side got − 5 but the right side got − 4. Both sides must get the same.'], ['x = 8', 'Work the sum out yourself too. If the line above says 12 − 5, the answer must be 7.']] }
+};
 function extProblems(u) { const out = [], seen = new Set(); let guard = 0; while (out.length < 6 && guard++ < 400) { const p = extGen(u), k = p.slip ? 's' + guard : probKey(p); if (seen.has(k)) continue; seen.add(k); out.push(p); } return out; }
 // what passing a chapter's Extension opens: the gold levels that wait for it, and Spot the slip
 const extOpens = u => App.games.filter(g => g.needX === u.id).map(g => g.name).concat(App.games.filter(g => g.caps && g.caps.flat().includes('X' + u.id) && fits(g, bandOf())).map(g => 'gold levels in ' + g.name));
@@ -341,7 +351,14 @@ register({
     // ---- Extension maths. Leaving part-way costs nothing: the coins earned so far are kept and it stays on the chapter card
     function extension(u) {
       ctx.status(`Extension maths: ${u.C.name}`); const host = page(); document.body.classList.add('ext'); sfx('up'); speak('Extension maths!');
-      banner('★ Extension maths', 'Unlocked! Six harder questions. Take your time.', { cls: 'gold', ms: 1900, then: () => { if (document.body.classList.contains('ext')) run(0); } });
+      const N = EXT_NEW[u.id];
+      const intro = () => {
+        if (!N) return run(0); ctx.status('Extension maths: what is new'); host.innerHTML = '';
+        host.append(el('div', { class: 'card xcard', id: 'extIntro' }, el('div', { class: 'row', style: 'justify-content:space-between' }, el('button', { class: 'pill s', onclick: menu }, '◀ Leave Extension'), el('h3', { style: 'margin:0' }, '★ What is new')),
+          el('p', { class: 'big xnew', html: rich(N.t) }), N.ex.map(([e, w]) => el('div', { style: 'margin:12px 0' }, e ? el('div', { style: 'text-align:center' }, eqNode(e)) : null, el('div', { class: 'explain', html: '💡 ' + rich(w) }))),
+          el('div', { class: 'row', style: 'justify-content:center;margin-top:12px' }, big('g', 'extStart', 'I am ready ▶', () => run(0)))));
+      };
+      banner('★ Extension maths', N ? 'Unlocked! Something new first, then six questions.' : 'Unlocked! Same idea, six harder questions.', { cls: 'gold', ms: 1900, then: () => { if (document.body.classList.contains('ext')) intro(); } });
       const probs = extProblems(u); let right = 0; window.__ext = { probs, right: () => right };
       function run(k) {
         host.innerHTML = ''; st.scrollTop = 0; if (k === probs.length) return finish();
@@ -500,7 +517,7 @@ register({
   }
 });
 register({
-  id: 'mystery', name: 'Mystery number', icon: 'mystery', group: 'Algebra', chapter: 4, caps: [4, 4, 'W', 8, 'X8'], levels: ['One step', 'One step, bigger', 'Two steps', 'Two steps with times', 'Three steps'],
+  id: 'mystery', name: 'Mystery number', icon: 'mystery', group: 'Algebra', chapter: 4, caps: [4, 4, 8, 8, 'X8'], levels: ['One step', 'One step, bigger', 'Two steps', 'Two steps with times', 'Three steps'],
   start(ctx) {
     algRounds(ctx, 5, (page, lv, done) => {
       const x = RI(2, lv < 1 ? 10 : 12), steps = [], back = [], n = lv < 2 ? 1 : lv < 4 ? 2 : 3; let v = x; const spec = { mul: 0, terms: [], total: 0 };
